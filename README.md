@@ -1,12 +1,12 @@
 # BiliBiliQt（bili-qt）
 
-一个用 **Qt 6 / C++17** 写的 Linux 版哔哩哔哩客户端。
+一个用 **Qt 6** 构建的 Linux 版哔哩哔哩客户端。
 
 接口和业务链路的取舍来自对 <a href="https://github.com/493505110/biliuwp">biliuwp</a>项目，请求层使用公开的 Web API / WBI
 
 ![主界面](docs/screenshot-home.png)
 
-视频页（720P 渐进播放 + 弹幕叠加）：
+视频页（支持1080P,弹幕叠加）：
 
 ![视频页](docs/screenshot-video.png)
 
@@ -40,10 +40,9 @@
 - 独立的“收藏夹浏览页”：收藏夹选择和新建已经实现，但还不能从顶部导航进入某个收藏夹连续浏览
 - 播放器字幕/翻译、倍速、设置、画中画等官方截图里的附加按钮（当前保留播放、进度、清晰度、静音/音量、全屏）
 - 发送弹幕、弹幕过滤、BAS / 互动弹幕
-- 番剧 / 影视 / 课程等 PGC 播放；顶部导航里的“番剧”“直播”只是外观占位
+- 番剧 / 影视 / 课程等 PGC 播放；顶部导航里的“番剧”“直播”只是滚木
 - 直播、动态、关注、历史、下载
 - 推荐流和个性化首页
-- Windows 平台（当前按 Linux / Qt 6 桌面环境提供）
 
 清晰度取决于账号权限和视频本身。未登录时 `playurl` 的渐进式 MP4 常见上限是 720P；登录后客户端会切到 DASH，由服务端返回 1080P、4K 等可用流。4K / HDR / 高帧率是否可播放还取决于账号和编码格式。登录后需要重新打开视频（或重新进入详情页）才会切到 DASH。
 
@@ -80,36 +79,11 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
-### 不需要 root 的本地工具链
-
-开发这台机器上没有安装 cmake / qt6-devel，也不方便用 root 装包，所以仓库带了一套
-可复用的本地构建脚本：从 Fedora 仓库解包头文件、`moc` 和 `g++` 到
-`~/.cache/bili-qt-dev`，再用它们直接编译。
-
-```bash
-tools/setup-build-env.sh          # 首次准备工具链（幂等，已存在就跳过下载）
-tools/build.sh                    # 增量编译，输出 build/bili-qt
-tools/setup-build-env.sh build    # 两步合一
-```
-
-工具链目录是持久缓存，不会被脚本删除。只有需要彻底重来时，才手动
-`rm -rf ~/.cache/bili-qt-dev` 再重新运行 `tools/setup-build-env.sh`。
-之前这个目录经常“消失”，是因为旧流程把它当成临时文件、每次装完就删掉了。
-```
-
 启动：
 
 ```bash
 ./build/bili-qt
 ```
-
-本机也安装了一份用户级副本：
-
-```text
-~/.local/bin/bili-qt
-~/.local/share/applications/bili-qt.desktop
-```
-
 ## 使用
 
 1. 启动后加载“热门”；向下滚动会继续加载下一页，不再需要手动点按钮。
@@ -134,7 +108,7 @@ tools/setup-build-env.sh build    # 两步合一
 
 视频画面使用 `VideoSurface`，通过 `QVideoSink` 接收解码后的帧并用 `QPainter` 绘制，同时在同一控件里画弹幕。播放器顶栏、标题和控制条作为它的子控件叠在画面上；点击画面空白处会发出 `clicked()`，主窗口据此暂停或继续。这样不会遇到 `QVideoWidget` 原生窗口表面上叠 QWidget 的层级问题，也避免了旧版离屏截图取不到视频画面的问题。
 
-弹幕渲染做了几件事：把解码帧缩放到控件尺寸后缓存（位置变化时不再重新缩放）、把每条弹幕文本预渲染成小图并缓存、按时间窗口二分查找只遍历当前可见的弹幕，并按轨道限制同屏数量。
+弹幕渲染：把解码帧缩放到控件尺寸后缓存（位置变化时不再重新缩放）、把每条弹幕文本预渲染成小图并缓存、按时间窗口二分查找只遍历当前可见的弹幕，并按轨道限制同屏数量。
 
 轨道分配在 `setDanmaku()` 里一次性完成：按时间顺序给每条弹幕找一行空着的轨道，找不到就直接丢弃。所以播放过程中每条弹幕的行位置是固定的，不会因为别的弹幕离开而整体挪行。
 
@@ -283,6 +257,6 @@ BiliBiliQt/
 
 `third_party/qrcodegen.*` 来自 [Project Nayuki / QR-Code-generator](https://github.com/nayuki/QR-Code-generator)，使用 MIT 许可证，许可证文本见 `third_party/LICENSE-qrcodegen.txt`。
 
-项目其余代码采用 MIT 许可证，完整文本见 `LICENSE`。
+项目其余代码采用 GNU General Public Lisense 3.0 许可证，完整文本见 `LICENSE`。
 
-本项目是非官方第三方客户端，与哔哩哔哩官方无关。接口和播放策略可能随服务端调整而失效。
+本项目是非官方第三方客户端，与哔哩哔哩官方无关。
