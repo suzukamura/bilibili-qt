@@ -1,8 +1,8 @@
 # BiliBiliQt（bili-qt）
 
-一个用 **Qt 6 / C++17** 写的 Linux 版哔哩哔哩客户端，源码独立于 `BiliBili.UWP` 仓库。
+一个用 **Qt 6 / C++17** 写的 Linux 版哔哩哔哩客户端。
 
-它不依赖 UWP、WinRT 或原项目的 C# 代码。接口和业务链路的取舍来自对 UWP 项目的分析，但请求层使用公开的 Web API / WBI，不携带原项目里的 `appkey`、Secret 或 `access_key`。
+接口和业务链路的取舍来自对 <a href="https://github.com/493505110/biliuwp">biliuwp</a>项目，请求层使用公开的 Web API / WBI
 
 ![主界面](docs/screenshot-home.png)
 
