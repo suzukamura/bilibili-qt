@@ -14,6 +14,7 @@ PKGS=(
   mingw64-gcc mingw64-gcc-c++ mingw64-libgcc mingw64-libstdc++ mingw64-winpthreads
   mingw64-qt6-qtbase-6.12.1-1.fc45 mingw64-qt6-qtmultimedia-6.12.1-1.fc45
   mingw64-qt6-qtimageformats-6.12.1-1.fc45
+  mingw64-zlib mingw64-libpng mingw64-libjpeg-turbo mingw64-libwebp mingw64-win-iconv
 )
 
 if [ ! -d "$WIN/root/usr/x86_64-w64-mingw32/sys-root/mingw/include/qt6" ]; then

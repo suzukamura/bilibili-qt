@@ -30,6 +30,29 @@ PLUGINS = [
 
 OBJDUMP = "x86_64-w64-mingw32-objdump"
 
+# Windows 自带、不需要一起打包的 DLL（小写比较）
+SYSTEM_DLLS = {
+    "kernel32.dll", "kernelbase.dll", "user32.dll", "gdi32.dll", "advapi32.dll",
+    "shell32.dll", "ole32.dll", "oleaut32.dll", "comdlg32.dll", "comctl32.dll",
+    "version.dll", "winmm.dll", "ws2_32.dll", "wsock32.dll", "msvcrt.dll",
+    "ucrtbase.dll", "ntdll.dll", "rpcrt4.dll", "shlwapi.dll", "crypt32.dll",
+    "secur32.dll", "bcrypt.dll", "ncrypt.dll", "iphlpapi.dll", "netapi32.dll",
+    "mpr.dll", "winspool.drv", "gdiplus.dll", "opengl32.dll", "dwmapi.dll",
+    "uxtheme.dll", "d2d1.dll", "d3d9.dll", "d3d11.dll", "d3d12.dll", "dxgi.dll",
+    "dwrite.dll", "mfplat.dll", "mf.dll", "mfreadwrite.dll", "mfuuid.dll",
+    "evr.dll", "strmiids.dll", "msvfw32.dll", "avrt.dll", "avifil32.dll",
+    "winhttp.dll", "urlmon.dll", "wininet.dll", "setupapi.dll", "cfgmgr32.dll",
+    "powrprof.dll", "userenv.dll", "dbghelp.dll", "psapi.dll", "sspicli.dll",
+    "credui.dll", "wtsapi32.dll", "hid.dll", "dxva2.dll", "msacm32.dll",
+    "propsys.dll", "combase.dll", "windows.storage.dll", "oleacc.dll",
+    "authz.dll", "dnsapi.dll", "imm32.dll", "shcore.dll", "mscms.dll",
+}
+
+
+def is_system(name: str) -> bool:
+    key = name.lower()
+    return key in SYSTEM_DLLS or key.startswith(("api-ms-win-", "ext-ms-win-"))
+
 
 def imports(path: str) -> list[str]:
     try:
@@ -62,6 +85,7 @@ def main() -> int:
     available = {name.lower(): name for name in os.listdir(bin_dir)}
 
     copied: set[str] = set()
+    missing: set[str] = set()
     queue: list[str] = []
 
     exe = os.path.join(out_dir, "bili-qt.exe")
@@ -84,7 +108,9 @@ def main() -> int:
         for dep in imports(target):
             key = dep.lower()
             if key not in available:
-                continue  # 系统 DLL，交给 Windows
+                if not is_system(dep):
+                    missing.add(dep)  # 既不在工具链里、也不是系统 DLL
+                continue
             if key in copied:
                 continue
             copied.add(key)
@@ -98,6 +124,12 @@ def main() -> int:
         handle.write("[Paths]\nPlugins = plugins\n")
 
     print(f"部署完成：{len(copied)} 个 DLL，{len(PLUGINS)} 类插件")
+    if missing:
+        print("缺少以下依赖（既不在 MinGW sysroot 里，也不在系统 DLL 白名单里）：",
+              file=sys.stderr)
+        for name in sorted(missing):
+            print(f"  - {name}", file=sys.stderr)
+        return 2
     return 0
 
 
