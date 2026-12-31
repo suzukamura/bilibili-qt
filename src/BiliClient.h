@@ -58,6 +58,7 @@ public:
     void searchVideos(const QString &keyword, int page, const VideosCallback &callback,
                       int region = 0);
     void loadPopular(int page, const VideosCallback &callback);
+    void loadRecommend(int index, const VideosCallback &callback);
     void loadVideoDetail(const QString &bvid, const DetailCallback &callback);
     void loadPlayInfo(const QString &bvid, const QString &cid, int qn, bool useDash,
                       const PlayCallback &callback);
@@ -103,6 +104,7 @@ private:
     QByteArray signWbi(const QList<QPair<QString, QString>> &parameters) const;
     void searchVideosImpl(const QString &keyword, int page, const VideosCallback &callback,
                           int region, bool allowRetry);
+    void loadRecommendImpl(int index, const VideosCallback &callback, bool allowRetry);
     void loadPlayInfoImpl(const QString &bvid, const QString &cid, int qn, bool useDash,
                           bool allowFallback, const PlayCallback &callback);
     void loadCommentsImpl(const QString &aid, const QString &offset, bool allowRetry,

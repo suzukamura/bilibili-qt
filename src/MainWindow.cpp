@@ -54,6 +54,8 @@
 
 namespace {
 
+constexpr int kRecommendCategoryId = 999;
+
 QPixmap makeCircularPixmap(const QPixmap &source, int size)
 {
     QPixmap result(size, size);
@@ -317,7 +319,7 @@ MainWindow::MainWindow(QWidget *parent)
     }
 
     refreshAccount();
-    loadPopular(false);
+    loadRecommend(false);
 }
 
 MainWindow::~MainWindow()
@@ -472,6 +474,7 @@ void MainWindow::setupBrowsePage(QWidget *parent)
     m_categoryGroup->setExclusive(true);
 
     const QList<QPair<QString, int>> categories = {
+        {QStringLiteral("推荐"), kRecommendCategoryId},
         {QStringLiteral("热门"), 0},
         {QStringLiteral("动画"), 1},
         {QStringLiteral("音乐"), 3},
@@ -497,8 +500,7 @@ void MainWindow::setupBrowsePage(QWidget *parent)
     layout->addLayout(chipLayout);
 
     connect(m_categoryGroup, &QButtonGroup::idClicked, this, &MainWindow::onCategoryClicked);
-    if (QAbstractButton *popular = m_categoryGroup->button(0))
-        popular->setChecked(true);
+    checkCategory(kRecommendCategoryId);
 
     auto *scroll = new QScrollArea(parent);
     m_browseScroll = scroll;
@@ -963,8 +965,8 @@ void MainWindow::goHome()
     m_searchTids = 0;
     if (m_searchEdit)
         m_searchEdit->clear();
-    checkPopularCategory();
-    loadPopular(false);
+    checkCategory(kRecommendCategoryId);
+    loadRecommend(false);
     showBrowsePage();
 }
 
@@ -1107,6 +1109,15 @@ void MainWindow::onCategoryClicked(int id)
     if (m_stack->currentWidget() == m_videoPage)
         leaveVideoPage();
 
+    if (id == kRecommendCategoryId) {
+        m_searchKeyword.clear();
+        m_searchTids = 0;
+        m_searchEdit->clear();
+        loadRecommend(false);
+        showBrowsePage();
+        return;
+    }
+
     if (id == 0) {
         m_searchKeyword.clear();
         m_searchTids = 0;
@@ -1135,15 +1146,86 @@ void MainWindow::clearCategorySelection()
     m_categoryGroup->setExclusive(true);
 }
 
+void MainWindow::checkCategory(int id)
+{
+    if (!m_categoryGroup)
+        return;
+    if (QAbstractButton *button = m_categoryGroup->button(id)) {
+        m_categoryGroup->setExclusive(false);
+        button->setChecked(true);
+        m_categoryGroup->setExclusive(true);
+    }
+}
+
 void MainWindow::checkPopularCategory()
 {
-    if (m_categoryGroup) {
-        if (QAbstractButton *popular = m_categoryGroup->button(0)) {
-            m_categoryGroup->setExclusive(false);
-            popular->setChecked(true);
-            m_categoryGroup->setExclusive(true);
-        }
+    checkCategory(0);
+}
+
+void MainWindow::loadRecommend(bool more)
+{
+    if (more) {
+        if (m_browseMode != BrowseMode::Recommend || m_recommendLoading)
+            return;
+    } else {
+        m_browseMode = BrowseMode::Recommend;
+        m_searchLoading = false;
+        m_popularLoading = false;
+        m_recommendIndex = 0;
+        m_recommendHasMore = false;
+        m_seen.clear();
+        m_searchKeyword.clear();
+        m_searchTids = 0;
+        if (m_searchEdit)
+            m_searchEdit->clear();
+        checkCategory(kRecommendCategoryId);
+        m_grid->setEmptyText(QStringLiteral("正在加载推荐视频..."));
+        m_grid->clear();
     }
+
+    const int index = more ? m_recommendIndex + 1 : 1;
+    const int serial = ++m_loadSerial;
+    m_recommendLoading = true;
+    statusBar()->showMessage(more ? QStringLiteral("正在加载更多推荐视频...")
+                                  : QStringLiteral("正在加载推荐视频..."));
+
+    m_client->loadRecommend(
+        index, [this, serial, index, more](const QList<VideoItem> &videos,
+                                           const QString &error) {
+            if (serial != m_loadSerial)
+                return;
+
+            m_recommendLoading = false;
+            if (!error.isEmpty()) {
+                statusBar()->showMessage(error);
+                if (m_grid->count() == 0)
+                    m_grid->setEmptyText(QStringLiteral("推荐加载失败，请稍后重试"));
+                return;
+            }
+
+            QList<VideoItem> fresh;
+            for (const VideoItem &video : videos) {
+                if (video.bvid.isEmpty() || m_seen.contains(video.bvid))
+                    continue;
+                m_seen.insert(video.bvid);
+                fresh.append(video);
+            }
+            m_grid->addVideos(fresh);
+            m_recommendIndex = index;
+            // 服务端按 fresh_idx 分页，即使这一页全是重复条目也继续往下取。
+            m_recommendHasMore = !videos.isEmpty();
+
+            if (m_grid->count() == 0) {
+                m_grid->setEmptyText(more ? QStringLiteral("没有更多推荐视频")
+                                          : QStringLiteral("暂时没有可显示的推荐视频"));
+                statusBar()->showMessage(QStringLiteral("没有可显示的推荐视频"));
+            } else if (fresh.isEmpty() && more) {
+                statusBar()->showMessage(QStringLiteral("本页推荐与已加载内容重复，继续下滑加载"));
+            } else {
+                statusBar()->showMessage(
+                    QStringLiteral("推荐已更新，已显示 %1 条").arg(m_grid->count()));
+            }
+        });
 }
 
 void MainWindow::loadPopular(bool more)
@@ -1154,6 +1236,7 @@ void MainWindow::loadPopular(bool more)
     } else {
         m_browseMode = BrowseMode::Popular;
         m_searchLoading = false;
+        m_recommendLoading = false;
         m_popularPage = 0;
         m_popularHasMore = false;
         m_seen.clear();
@@ -1221,6 +1304,7 @@ void MainWindow::loadSearchPage(int page, bool resetSearch)
     if (resetSearch) {
         m_browseMode = BrowseMode::Search;
         m_popularLoading = false;
+        m_recommendLoading = false;
         m_searchPage = 0;
         m_searchHasMore = false;
         m_seen.clear();
@@ -1280,6 +1364,10 @@ void MainWindow::loadMore()
         if (m_searchLoading || !m_searchHasMore)
             return;
         loadSearchPage(m_searchPage + 1, false);
+    } else if (m_browseMode == BrowseMode::Recommend) {
+        if (m_recommendLoading || !m_recommendHasMore)
+            return;
+        loadRecommend(true);
     } else {
         if (m_popularLoading || !m_popularHasMore)
             return;
@@ -1291,7 +1379,7 @@ void MainWindow::maybeLoadMore()
 {
     if (!m_browseScroll || m_stack->currentWidget() != m_browsePage)
         return;
-    if (!m_popularHasMore && !m_searchHasMore)
+    if (!m_popularHasMore && !m_searchHasMore && !m_recommendHasMore)
         return;
 
     QScrollBar *bar = m_browseScroll->verticalScrollBar();

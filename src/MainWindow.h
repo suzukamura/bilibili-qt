@@ -46,6 +46,7 @@ protected:
 private:
     enum class BrowseMode
     {
+        Recommend,
         Popular,
         Search
     };
@@ -70,8 +71,10 @@ private:
     void startSearch();
     void onCategoryClicked(int id);
     void clearCategorySelection();
+    void checkCategory(int id);
     void checkPopularCategory();
 
+    void loadRecommend(bool more);
     void loadPopular(bool more);
     void loadSearchPage(int page, bool resetSearch);
     void loadMore();
@@ -204,13 +207,16 @@ private:
     bool m_sliderDragging = false;
     bool m_popularLoading = false;
     bool m_searchLoading = false;
+    bool m_recommendLoading = false;
     bool m_popularHasMore = false;
     bool m_searchHasMore = false;
+    bool m_recommendHasMore = false;
     int m_detailSerial = 0;
     int m_playRequestSerial = 0;
     int m_loadSerial = 0;
     int m_popularPage = 0;
     int m_searchPage = 0;
+    int m_recommendIndex = 0;
     int m_searchTids = 0;
     int m_commentCount = 0;
     int m_commentSerial = 0;
@@ -229,7 +235,7 @@ private:
     qint64 m_pendingSeekMs = 0;
     int m_avatarSerial = 0;
     int m_playerAuthorSerial = 0;
-    BrowseMode m_browseMode = BrowseMode::Popular;
+    BrowseMode m_browseMode = BrowseMode::Recommend;
     QHash<QString, int> m_replyPages;
     QSet<QString> m_replyLoading;
     QSet<QString> m_seen;

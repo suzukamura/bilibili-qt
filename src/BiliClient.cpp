@@ -596,6 +596,110 @@ void BiliClient::refreshAccount(const AccountCallback &callback)
             });
 }
 
+void BiliClient::loadRecommend(int index, const VideosCallback &callback)
+{
+    loadRecommendImpl(qMax(1, index), callback, true);
+}
+
+void BiliClient::loadRecommendImpl(int index, const VideosCallback &callback, bool allowRetry)
+{
+    ensureWbi([this, index, callback, allowRetry](bool ok) {
+        if (!ok) {
+            callback({}, QStringLiteral("获取推荐签名失败，请检查网络后重试"));
+            return;
+        }
+
+        const QList<QPair<QString, QString>> parameters = {
+            {QStringLiteral("web_location"), QStringLiteral("1430650")},
+            {QStringLiteral("y_num"), QStringLiteral("4")},
+            {QStringLiteral("fresh_type"), QStringLiteral("4")},
+            {QStringLiteral("feed_version"), QStringLiteral("V8")},
+            {QStringLiteral("fresh_idx"), QString::number(index)},
+            {QStringLiteral("fresh_idx_1h"), QString::number(index)},
+            {QStringLiteral("fetch_row"), QString::number(index)},
+            {QStringLiteral("brush"), QStringLiteral("0")},
+            {QStringLiteral("homepage_ver"), QStringLiteral("1")},
+            {QStringLiteral("ps"), QStringLiteral("12")},
+            {QStringLiteral("last_y_num"), QStringLiteral("5")},
+            {QStringLiteral("screen"), QStringLiteral("1920-969")},
+            {QStringLiteral("seo_info"), QString()},
+            {QStringLiteral("last_showlist"), QString()},
+            {QStringLiteral("uniq_id"), QString()},
+            {QStringLiteral("spmid"), QStringLiteral("333.1007")},
+            {QStringLiteral("from_spmid"), QString()},
+            {QStringLiteral("plat"), QStringLiteral("1")},
+            {QStringLiteral("oversea"), QStringLiteral("0")}
+        };
+        const QByteArray query = signWbi(parameters);
+        if (query.isEmpty()) {
+            callback({}, QStringLiteral("推荐签名生成失败"));
+            return;
+        }
+
+        const QUrl url = QUrl::fromEncoded(
+            QByteArray("https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd?") + query,
+            QUrl::StrictMode);
+        getJson(url, QString::fromLatin1(kDefaultReferer),
+                [this, index, callback, allowRetry](const QJsonObject &root,
+                                                    const QString &error) {
+                    if (!error.isEmpty()) {
+                        callback({}, error);
+                        return;
+                    }
+
+                    const int code = root.value(QStringLiteral("code")).toInt();
+                    if (code == -352 && allowRetry) {
+                        clearWbiKeys();
+                        loadRecommendImpl(index, callback, false);
+                        return;
+                    }
+                    if (code != 0) {
+                        callback({}, QStringLiteral("加载推荐失败：%1").arg(apiMessage(root, code)));
+                        return;
+                    }
+
+                    const QJsonObject data = root.value(QStringLiteral("data")).toObject();
+                    const QJsonArray items = data.value(QStringLiteral("item")).toArray();
+                    QList<VideoItem> videos;
+                    videos.reserve(items.size());
+
+                    for (const QJsonValue &value : items) {
+                        const QJsonObject object = value.toObject();
+                        // 只保留普通视频；广告、番剧、直播等走不同接口或不同播放逻辑。
+                        const QString gotoType = object.value(QStringLiteral("goto")).toString();
+                        if (!gotoType.isEmpty() && gotoType != QStringLiteral("av"))
+                            continue;
+                        if (object.value(QStringLiteral("is_ad")).toBool()
+                            || object.contains(QStringLiteral("ad_info")))
+                            continue;
+
+                        VideoItem video;
+                        video.bvid = object.value(QStringLiteral("bvid")).toString();
+                        if (video.bvid.isEmpty())
+                            continue;
+                        video.aid = jsonText(object.value(QStringLiteral("id")));
+                        video.cid = jsonText(object.value(QStringLiteral("cid")));
+                        video.title =
+                            util::cleanTitle(object.value(QStringLiteral("title")).toString());
+                        video.pic = fixPicUrl(object.value(QStringLiteral("pic")).toString());
+                        const QJsonObject owner = object.value(QStringLiteral("owner")).toObject();
+                        video.author = owner.value(QStringLiteral("name")).toString();
+                        video.authorFace =
+                            fixPicUrl(owner.value(QStringLiteral("face")).toString());
+                        video.durationSecs = object.value(QStringLiteral("duration")).toInt();
+                        video.durationText = util::formatDuration(video.durationSecs);
+                        const QJsonObject stat = object.value(QStringLiteral("stat")).toObject();
+                        video.views = jsonInt64(stat.value(QStringLiteral("view")));
+                        video.danmaku = jsonInt64(stat.value(QStringLiteral("danmaku")));
+                        video.pubdate = jsonInt64(object.value(QStringLiteral("pubdate")));
+                        videos.append(video);
+                    }
+
+                    callback(videos, {});
+                });
+    });
+}
+
 void BiliClient::searchVideos(const QString &keyword, int page, const VideosCallback &callback,
                                int region)
 {
