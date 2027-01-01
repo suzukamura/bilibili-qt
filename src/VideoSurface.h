@@ -2,12 +2,15 @@
 
 #include "Models.h"
 
+#include <QElapsedTimer>
 #include <QHash>
 #include <QImage>
 #include <QList>
 #include <QPixmap>
 #include <QWidget>
 
+class QEvent;
+class QTimer;
 class QVideoSink;
 
 // 视频画面 + 弹幕叠加层。
@@ -28,15 +31,22 @@ signals:
 
 public:
     void setDanmaku(const QList<DanmakuItem> &items);
+    void addDanmaku(const DanmakuItem &item);
     void clearDanmaku();
     void setDanmakuVisible(bool visible);
+    void setDanmakuDensity(int maxScrollLanes);
+    void setMaxStoredDanmaku(int count);
+    void setRefreshRateCap(int hz);
+    void setSmoothScaling(bool smooth);
     void setPosition(qint64 positionMs);
+    void setPlaying(bool playing);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
+    bool event(QEvent *event) override;
 
 private:
     // 加载时就把每条弹幕固定到某一行轨道上，装不下的直接丢弃。
@@ -54,7 +64,8 @@ private:
     };
 
     void rebuildRendered();
-    void scheduleRepaint();
+    void updateRefreshRate();
+    qint64 currentPositionMs() const;
     QPixmap danmakuSprite(const QString &text, quint32 color);
     QRect videoRect() const;
 
@@ -70,8 +81,14 @@ private:
     int m_assignedHeight = -1;
     QHash<QString, QPixmap> m_spriteCache;
 
-    qint64 m_positionMs = 0;
+    qint64 m_basePositionMs = 0;
+    QElapsedTimer m_positionClock;
+    bool m_playing = false;
     bool m_danmakuVisible = true;
-    bool m_repaintPending = false;
     bool m_clickPending = false;
+    int m_maxScrollLanes = 8;
+    int m_maxStoredDanmaku = 5000;
+    int m_refreshRateCap = 0;
+    bool m_smoothScaling = true;
+    QTimer *m_refreshTimer = nullptr;
 };

@@ -7,6 +7,7 @@
 #include <QPainterPath>
 #include <QPen>
 #include <QResizeEvent>
+#include <QScreen>
 #include <QTimer>
 #include <QVideoFrame>
 #include <QVideoSink>
@@ -23,10 +24,8 @@ constexpr int kLineHeight = 34;      // 比字号高一些，避免上下两行�
 constexpr int kMaxScrollLanes = 8;   // 滚动弹幕最多 8 行
 constexpr int kMaxTopLanes = 2;      // 顶部固定弹幕最多 2 行
 constexpr int kMaxBottomLanes = 2;   // 底部固定弹幕最多 2 行
-constexpr int kMaxStoredDanmaku = 5000;
 constexpr double kScrollLifetime = 8.0;
 constexpr double kFixedLifetime = 4.5;
-constexpr int kRepaintIntervalMs = 33;
 constexpr int kMaxSprites = 512;
 constexpr int kClickDelayMs = 220;   // 单击/双击判定窗口
 
@@ -54,6 +53,16 @@ VideoSurface::VideoSurface(QWidget *parent)
     setMinimumHeight(200);
     setCursor(Qt::PointingHandCursor);
 
+    // 弹幕运动由显示刷新率驱动的定时器重绘，位置用本地时钟在播放器回传的
+    // position 之间插值，避免按播放器 position 更新频率一格一格地跳。
+    m_refreshTimer = new QTimer(this);
+    m_refreshTimer->setTimerType(Qt::PreciseTimer);
+    updateRefreshRate();
+    connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
+        if (m_playing && m_danmakuVisible && !m_rendered.isEmpty())
+            update();
+    });
+
     connect(m_sink, &QVideoSink::videoFrameChanged, this, [this](const QVideoFrame &frame) {
         if (!frame.isValid())
             return;
@@ -70,11 +79,11 @@ void VideoSurface::setDanmaku(const QList<DanmakuItem> &items)
 {
     // 长视频可能加载出上万条弹幕，全部保存既占内存也会拉长搜索区间。
     // 超出上限时按时间等距抽样，保证整段视频都有弹幕覆盖。
-    if (items.size() > kMaxStoredDanmaku) {
-        const double step = static_cast<double>(items.size()) / kMaxStoredDanmaku;
+    if (m_maxStoredDanmaku > 0 && items.size() > m_maxStoredDanmaku) {
+        const double step = static_cast<double>(items.size()) / m_maxStoredDanmaku;
         m_danmaku.clear();
-        m_danmaku.reserve(kMaxStoredDanmaku);
-        for (int i = 0; i < kMaxStoredDanmaku; ++i)
+        m_danmaku.reserve(m_maxStoredDanmaku);
+        for (int i = 0; i < m_maxStoredDanmaku; ++i)
             m_danmaku.append(items.at(static_cast<int>(i * step)));
     } else {
         m_danmaku = items;
@@ -85,6 +94,17 @@ void VideoSurface::setDanmaku(const QList<DanmakuItem> &items)
                   return left.time < right.time;
               });
 
+    rebuildRendered();
+    update();
+}
+
+void VideoSurface::addDanmaku(const DanmakuItem &item)
+{
+    m_danmaku.append(item);
+    std::sort(m_danmaku.begin(), m_danmaku.end(),
+              [](const DanmakuItem &left, const DanmakuItem &right) {
+                  return left.time < right.time;
+              });
     rebuildRendered();
     update();
 }
@@ -107,19 +127,85 @@ void VideoSurface::setDanmakuVisible(bool visible)
 
 void VideoSurface::setPosition(qint64 positionMs)
 {
-    m_positionMs = qMax<qint64>(0, positionMs);
-    scheduleRepaint();
+    m_basePositionMs = qMax<qint64>(0, positionMs);
+    m_positionClock.restart();
+    update();
 }
 
-void VideoSurface::scheduleRepaint()
+void VideoSurface::setPlaying(bool playing)
 {
-    if (m_repaintPending)
+    if (m_playing == playing)
         return;
-    m_repaintPending = true;
-    QTimer::singleShot(kRepaintIntervalMs, this, [this]() {
-        m_repaintPending = false;
+    if (playing) {
+        m_playing = true;
+        m_positionClock.restart();
+        updateRefreshRate();
+        if (m_refreshTimer)
+            m_refreshTimer->start();
+    } else {
+        // 暂停时把插值位置固定下来，继续播放时从这里接着走
+        m_basePositionMs = currentPositionMs();
+        m_playing = false;
+        if (m_refreshTimer)
+            m_refreshTimer->stop();
         update();
-    });
+    }
+}
+
+void VideoSurface::setDanmakuDensity(int maxScrollLanes)
+{
+    m_maxScrollLanes = qBound(1, maxScrollLanes, 32);
+    rebuildRendered();
+    update();
+}
+
+void VideoSurface::setMaxStoredDanmaku(int count)
+{
+    m_maxStoredDanmaku = qMax(100, count);
+}
+
+void VideoSurface::setRefreshRateCap(int hz)
+{
+    m_refreshRateCap = qMax(0, hz);
+    updateRefreshRate();
+}
+
+void VideoSurface::setSmoothScaling(bool smooth)
+{
+    if (m_smoothScaling == smooth)
+        return;
+    m_smoothScaling = smooth;
+    m_scaledSerial = -1;
+    update();
+}
+
+void VideoSurface::updateRefreshRate()
+{
+    if (!m_refreshTimer)
+        return;
+    qreal hz = 60.0;
+    if (QScreen *screen = this->screen())
+        hz = screen->refreshRate();
+    if (hz < 24.0 || hz > 360.0)
+        hz = 60.0;
+    if (m_refreshRateCap > 0)
+        hz = qMin(hz, static_cast<qreal>(m_refreshRateCap));
+    m_refreshTimer->setInterval(qMax(1, qRound(1000.0 / hz)));
+}
+
+qint64 VideoSurface::currentPositionMs() const
+{
+    qint64 position = m_basePositionMs;
+    if (m_playing && m_positionClock.isValid())
+        position += m_positionClock.elapsed();
+    return qMax<qint64>(0, position);
+}
+
+bool VideoSurface::event(QEvent *event)
+{
+    if (event->type() == QEvent::ScreenChangeInternal)
+        updateRefreshRate();
+    return QWidget::event(event);
 }
 
 void VideoSurface::resizeEvent(QResizeEvent *event)
@@ -137,7 +223,7 @@ void VideoSurface::rebuildRendered()
         return;
 
     const int available = qMax(1, (height() - 12) / kLineHeight);
-    const int scrollLanes = qMin(available, kMaxScrollLanes);
+    const int scrollLanes = qMin(available, m_maxScrollLanes);
     const int topLanes = qMin(available, kMaxTopLanes);
     const int bottomLanes = qMin(available, kMaxBottomLanes);
 
@@ -264,8 +350,9 @@ void VideoSurface::paintEvent(QPaintEvent *event)
         const QSize target = m_frame.size().scaled(size(), Qt::KeepAspectRatio);
         if (m_scaledFrame.isNull() || m_scaledFrameSize != target
             || m_scaledSerial != m_frameSerial) {
-            m_scaledFrame =
-                m_frame.scaled(target, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+            m_scaledFrame = m_frame.scaled(
+                target, Qt::IgnoreAspectRatio,
+                m_smoothScaling ? Qt::SmoothTransformation : Qt::FastTransformation);
             m_scaledFrameSize = target;
             m_scaledSerial = m_frameSerial;
         }
@@ -275,7 +362,7 @@ void VideoSurface::paintEvent(QPaintEvent *event)
     if (!m_danmakuVisible || m_rendered.isEmpty())
         return;
 
-    const double now = static_cast<double>(m_positionMs) / 1000.0;
+    const double now = static_cast<double>(currentPositionMs()) / 1000.0;
 
     // 轨道已经固定，这里只按时间窗取出正在显示的那几条。
     const auto begin = std::lower_bound(m_rendered.cbegin(), m_rendered.cend(),

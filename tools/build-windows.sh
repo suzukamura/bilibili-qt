@@ -41,7 +41,18 @@ for src in "${sources[@]}"; do
   base="$(basename "${src%.cpp}")"
   obj="$OBJ/$base.o"
   objects+=("$obj")
-  if [ -f "$obj" ] && [ "$obj" -nt "$src" ] && [ "$obj" -nt "$ROOT/CMakeLists.txt" ]; then
+  needs_build=0
+  if [ ! -f "$obj" ] || [ "$src" -nt "$obj" ] || [ "$ROOT/CMakeLists.txt" -nt "$obj" ]; then
+    needs_build=1
+  else
+    for header in "$ROOT"/src/*.h "$ROOT"/third_party/*.hpp; do
+      if [ "$header" -nt "$obj" ]; then
+        needs_build=1
+        break
+      fi
+    done
+  fi
+  if [ "$needs_build" -eq 0 ]; then
     continue
   fi
   echo "CC $base"

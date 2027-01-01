@@ -39,6 +39,8 @@ class VideoCard : public QFrame
 public:
     explicit VideoCard(const VideoItem &video, ImageLoader *loader, QWidget *parent = nullptr);
     QString bvid() const { return m_bvid; }
+    void setCardWidth(int width);
+    int cardHeight() const { return m_cardHeight; }
 
 signals:
     void clicked(const QString &bvid);
@@ -49,6 +51,8 @@ protected:
 private:
     QString m_bvid;
     CoverWidget *m_cover = nullptr;
+    QLabel *m_titleLabel = nullptr;
+    int m_cardHeight = 202;
 };
 
 class VideoGrid : public QWidget

@@ -241,6 +241,180 @@ CommentItem parseCommentItem(const QJsonObject &object)
     return item;
 }
 
+
+struct ParsedDynamicPart
+{
+    QString authorName;
+    QString authorFace;
+    QString authorMid;
+    qint64 pubTs = 0;
+    QString pubTimeText;
+    QString text;
+    QList<DynamicImage> images;
+    QString videoBvid;
+    QString videoTitle;
+    QString videoCover;
+    QString videoDuration;
+    QString videoStat;
+    int likeCount = 0;
+    int commentCount = 0;
+    int forwardCount = 0;
+};
+
+ParsedDynamicPart parseDynamicPart(const QJsonObject &modules)
+{
+    ParsedDynamicPart part;
+    const QJsonObject author = modules.value(QStringLiteral("module_author")).toObject();
+    part.authorName = author.value(QStringLiteral("name")).toString();
+    part.authorFace = fixPicUrl(author.value(QStringLiteral("face")).toString());
+    part.authorMid = jsonText(author.value(QStringLiteral("mid")));
+    part.pubTs = jsonInt64(author.value(QStringLiteral("pub_ts")));
+    part.pubTimeText = author.value(QStringLiteral("pub_time")).toString();
+    if (part.pubTimeText.isEmpty() && part.pubTs > 0)
+        part.pubTimeText = util::formatDate(part.pubTs);
+
+    const QJsonObject dynamic = modules.value(QStringLiteral("module_dynamic")).toObject();
+    part.text = dynamic.value(QStringLiteral("desc"))
+                    .toObject()
+                    .value(QStringLiteral("text"))
+                    .toString();
+
+    const QJsonObject major = dynamic.value(QStringLiteral("major")).toObject();
+    const QJsonObject archive = major.value(QStringLiteral("archive")).toObject();
+    if (!archive.isEmpty()) {
+        part.videoBvid = archive.value(QStringLiteral("bvid")).toString();
+        part.videoTitle = util::cleanTitle(archive.value(QStringLiteral("title")).toString());
+        part.videoCover = fixPicUrl(archive.value(QStringLiteral("cover")).toString());
+        part.videoDuration = archive.value(QStringLiteral("duration_text")).toString();
+        const QJsonObject stat = archive.value(QStringLiteral("stat")).toObject();
+        QStringList meta;
+        if (!stat.value(QStringLiteral("play")).toString().isEmpty()) {
+            meta.append(QStringLiteral("%1播放")
+                            .arg(stat.value(QStringLiteral("play")).toString()));
+        }
+        if (!stat.value(QStringLiteral("danmaku")).toString().isEmpty()) {
+            meta.append(QStringLiteral("%1弹幕")
+                            .arg(stat.value(QStringLiteral("danmaku")).toString()));
+        }
+        part.videoStat = meta.join(QStringLiteral(" · "));
+    }
+
+    auto appendImage = [&part](const QString &url, int width, int height) {
+        const QString fixed = fixPicUrl(url);
+        if (fixed.isEmpty())
+            return;
+        for (const DynamicImage &existing : part.images) {
+            if (existing.url == fixed)
+                return;
+        }
+        DynamicImage image;
+        image.url = fixed;
+        image.width = width;
+        image.height = height;
+        part.images.append(image);
+    };
+
+    const QJsonObject draw = major.value(QStringLiteral("draw")).toObject();
+    for (const QJsonValue &value : draw.value(QStringLiteral("items")).toArray()) {
+        const QJsonObject object = value.toObject();
+        appendImage(object.value(QStringLiteral("src")).toString(),
+                    jsonText(object.value(QStringLiteral("width"))).toInt(),
+                    jsonText(object.value(QStringLiteral("height"))).toInt());
+    }
+
+    const QJsonObject opus = major.value(QStringLiteral("opus")).toObject();
+    if (part.text.isEmpty()) {
+        part.text = opus.value(QStringLiteral("summary"))
+                        .toObject()
+                        .value(QStringLiteral("text"))
+                        .toString();
+    }
+    for (const QJsonValue &value : opus.value(QStringLiteral("pics")).toArray()) {
+        const QJsonObject object = value.toObject();
+        appendImage(object.value(QStringLiteral("url")).toString(),
+                    object.value(QStringLiteral("width")).toInt(),
+                    object.value(QStringLiteral("height")).toInt());
+    }
+
+    const QJsonObject stat = modules.value(QStringLiteral("module_stat")).toObject();
+    part.likeCount =
+        stat.value(QStringLiteral("like")).toObject().value(QStringLiteral("count")).toInt();
+    part.commentCount =
+        stat.value(QStringLiteral("comment")).toObject().value(QStringLiteral("count")).toInt();
+    part.forwardCount =
+        stat.value(QStringLiteral("forward")).toObject().value(QStringLiteral("count")).toInt();
+    return part;
+}
+
+DynamicItem parseDynamicItem(const QJsonObject &object)
+{
+    DynamicItem item;
+    item.id = object.value(QStringLiteral("id_str")).toString();
+    item.type = object.value(QStringLiteral("type")).toString();
+
+    const ParsedDynamicPart part =
+        parseDynamicPart(object.value(QStringLiteral("modules")).toObject());
+    item.authorName = part.authorName;
+    item.authorFace = part.authorFace;
+    item.authorMid = part.authorMid;
+    item.pubTs = part.pubTs;
+    item.pubTimeText = part.pubTimeText;
+    item.text = part.text;
+    item.images = part.images;
+    item.videoBvid = part.videoBvid;
+    item.videoTitle = part.videoTitle;
+    item.videoCover = part.videoCover;
+    item.videoDuration = part.videoDuration;
+    item.videoStat = part.videoStat;
+    item.likeCount = part.likeCount;
+    item.commentCount = part.commentCount;
+    item.forwardCount = part.forwardCount;
+
+    const QJsonObject orig = object.value(QStringLiteral("orig")).toObject();
+    if (!orig.isEmpty()) {
+        item.hasOrig = true;
+        const ParsedDynamicPart origPart =
+            parseDynamicPart(orig.value(QStringLiteral("modules")).toObject());
+        item.origAuthorName = origPart.authorName;
+        item.origAuthorFace = origPart.authorFace;
+        item.origText = origPart.text;
+        item.origImages = origPart.images;
+        item.origVideoBvid = origPart.videoBvid;
+        item.origVideoTitle = origPart.videoTitle;
+        item.origVideoCover = origPart.videoCover;
+        item.origVideoDuration = origPart.videoDuration;
+        item.origVideoStat = origPart.videoStat;
+        item.origLikeCount = origPart.likeCount;
+        item.origCommentCount = origPart.commentCount;
+        item.origForwardCount = origPart.forwardCount;
+    }
+    return item;
+}
+
+DynamicPage parseDynamicPage(const QJsonObject &data)
+{
+    DynamicPage page;
+    const QJsonArray items = data.value(QStringLiteral("items")).toArray();
+    page.items.reserve(items.size());
+    for (const QJsonValue &value : items)
+        page.items.append(parseDynamicItem(value.toObject()));
+    page.offset = jsonText(data.value(QStringLiteral("offset")));
+    page.hasMore = data.value(QStringLiteral("has_more")).toBool();
+    page.total = data.value(QStringLiteral("total")).toInt();
+    return page;
+}
+
+QString fixSpaceBanner(const QString &url)
+{
+    if (url.isEmpty())
+        return {};
+    if (url.startsWith(QStringLiteral("//")))
+        return QStringLiteral("https:") + url;
+    if (url.startsWith(QStringLiteral("http")))
+        return url;
+    return QStringLiteral("https://i0.hdslb.com/") + url;
+}
+
 } // namespace
 
 PersistentCookieJar::PersistentCookieJar(QObject *parent)
@@ -452,6 +626,7 @@ void BiliClient::postForm(const QUrl &url, const QByteArray &body, const QString
                           const JsonCallback &callback)
 {
     QNetworkRequest request = makeRequest(url, referer);
+    request.setRawHeader("Origin", "https://www.bilibili.com");
     request.setHeader(QNetworkRequest::ContentTypeHeader,
                       QStringLiteral("application/x-www-form-urlencoded"));
     QNetworkReply *reply = m_manager->post(request, body);
@@ -1763,3 +1938,325 @@ void BiliClient::loadDanmakuLegacy(const QString &cid, const QString &bvid,
         callback(items, {});
     });
 }
+
+void BiliClient::sendDanmaku(const QString &aid, const QString &cid, const QString &bvid,
+                             const QString &text, int progressMs, int mode,
+                             const ActionCallback &callback)
+{
+    const QString csrf = csrfToken();
+    if (csrf.isEmpty()) {
+        callback(false, QStringLiteral("请先登录"));
+        return;
+    }
+    if (cid.isEmpty() || text.trimmed().isEmpty()) {
+        callback(false, QStringLiteral("弹幕内容不能为空"));
+        return;
+    }
+
+    ensureBuvid([this, aid, cid, bvid, text, progressMs, mode, csrf, callback](bool ok) {
+        if (!ok) {
+            callback(false, QStringLiteral("初始化网页会话失败，请稍后重试"));
+            return;
+        }
+        const QUrl url(QStringLiteral("https://api.bilibili.com/x/v2/dm/post"));
+        QList<QPair<QString, QString>> parameters = {
+            {QStringLiteral("type"), QStringLiteral("1")},
+            {QStringLiteral("oid"), cid},
+            {QStringLiteral("msg"), text.trimmed()},
+            {QStringLiteral("progress"), QString::number(qMax(0, progressMs))},
+            {QStringLiteral("mode"), QString::number(mode)},
+            {QStringLiteral("fontsize"), QStringLiteral("25")},
+            {QStringLiteral("color"), QStringLiteral("16777215")},
+            {QStringLiteral("pool"), QStringLiteral("0")},
+            {QStringLiteral("rnd"), QString::number(QDateTime::currentMSecsSinceEpoch())},
+            {QStringLiteral("from"), QStringLiteral("0")},
+            {QStringLiteral("screen_state"), QStringLiteral("0")},
+            {QStringLiteral("plat"), QStringLiteral("1")},
+            {QStringLiteral("csrf"), csrf}
+        };
+        if (!aid.isEmpty())
+            parameters.append({QStringLiteral("aid"), aid});
+        if (!bvid.isEmpty())
+            parameters.append({QStringLiteral("bvid"), bvid});
+        const QByteArray body = buildForm(parameters);
+        postForm(url, body, QString::fromLatin1(kDefaultReferer),
+                 [callback](const QJsonObject &root, const QString &error) {
+                     if (!error.isEmpty()) {
+                         callback(false, error);
+                         return;
+                     }
+                     const int code = root.value(QStringLiteral("code")).toInt();
+                     if (code != 0) {
+                         callback(false, apiMessage(root, code));
+                         return;
+                     }
+                     callback(true, QStringLiteral("弹幕已发送"));
+                 });
+    });
+}
+
+void BiliClient::loadUserProfile(const QString &mid, const ProfileCallback &callback)
+{
+    ensureBuvid([this, mid, callback](bool ok) {
+        Q_UNUSED(ok);
+        QUrl url(QStringLiteral("https://api.bilibili.com/x/web-interface/card"));
+    QUrlQuery query;
+    query.addQueryItem(QStringLiteral("mid"), mid);
+    query.addQueryItem(QStringLiteral("photo"), QStringLiteral("true"));
+    url.setQuery(query);
+
+    getJson(url, QStringLiteral("https://space.bilibili.com/%1/").arg(mid),
+            [this, mid, callback](const QJsonObject &root, const QString &error) {
+                if (!error.isEmpty()) {
+                    callback({}, error);
+                    return;
+                }
+                const int code = root.value(QStringLiteral("code")).toInt();
+                if (code != 0) {
+                    callback({},
+                             QStringLiteral("加载个人资料失败：%1").arg(apiMessage(root, code)));
+                    return;
+                }
+
+                const QJsonObject data = root.value(QStringLiteral("data")).toObject();
+                const QJsonObject card = data.value(QStringLiteral("card")).toObject();
+                UserProfile profile;
+                profile.mid = jsonText(card.value(QStringLiteral("mid")));
+                if (profile.mid.isEmpty())
+                    profile.mid = mid;
+                profile.name = card.value(QStringLiteral("name")).toString();
+                profile.face = fixPicUrl(card.value(QStringLiteral("face")).toString());
+                profile.sign = card.value(QStringLiteral("sign")).toString();
+                profile.level = card.value(QStringLiteral("level_info"))
+                                    .toObject()
+                                    .value(QStringLiteral("current_level"))
+                                    .toInt();
+                const QJsonObject vip = card.value(QStringLiteral("vip")).toObject();
+                profile.vip = vip.value(QStringLiteral("status")).toInt() == 1
+                              || vip.value(QStringLiteral("type")).toInt() > 0;
+                profile.fans = jsonInt64(card.value(QStringLiteral("fans")));
+                profile.following = jsonInt64(card.value(QStringLiteral("attention")));
+                profile.likes = jsonInt64(data.value(QStringLiteral("like_num")));
+                profile.archiveCount = jsonInt64(data.value(QStringLiteral("archive_count")));
+                profile.articleCount = jsonInt64(data.value(QStringLiteral("article_count")));
+                const QJsonObject space = data.value(QStringLiteral("space")).toObject();
+                profile.banner = fixPicUrl(space.value(QStringLiteral("l_img")).toString());
+                if (profile.banner.isEmpty())
+                    profile.banner = fixPicUrl(space.value(QStringLiteral("s_img")).toString());
+
+                // card 里已经有横幅；只有拿不到时才退回 WBI 的 acc/info。
+                if (!profile.banner.isEmpty()) {
+                    callback(profile, {});
+                    return;
+                }
+                loadProfileBanner(mid, profile, callback, true);
+            });
+    });
+}
+
+void BiliClient::loadProfileBanner(const QString &mid, const UserProfile &profile,
+                                   const ProfileCallback &callback, bool allowRetry)
+{
+    ensureWbi([this, mid, profile, callback, allowRetry](bool ok) {
+        if (!ok) {
+            callback(profile, {});
+            return;
+        }
+        const QList<QPair<QString, QString>> parameters = {
+            {QStringLiteral("mid"), mid}
+        };
+        const QByteArray signedQuery = signWbi(parameters);
+        if (signedQuery.isEmpty()) {
+            callback(profile, {});
+            return;
+        }
+        const QUrl accUrl = QUrl::fromEncoded(
+            QByteArray("https://api.bilibili.com/x/space/wbi/acc/info?") + signedQuery,
+            QUrl::StrictMode);
+        getJson(accUrl, QStringLiteral("https://space.bilibili.com/%1/").arg(mid),
+                [this, mid, profile, callback, allowRetry](const QJsonObject &accRoot,
+                                                           const QString &accError) {
+                    const int code = accRoot.value(QStringLiteral("code")).toInt();
+                    if (code == -352 && allowRetry) {
+                        clearWbiKeys();
+                        QTimer::singleShot(400, this, [this, mid, profile, callback]() {
+                            loadProfileBanner(mid, profile, callback, false);
+                        });
+                        return;
+                    }
+                    UserProfile result = profile;
+                    if (accError.isEmpty() && code == 0) {
+                        const QJsonObject object =
+                            accRoot.value(QStringLiteral("data")).toObject();
+                        const QString banner = fixSpaceBanner(
+                            object.value(QStringLiteral("top_photo")).toString());
+                        if (!banner.isEmpty())
+                            result.banner = banner;
+                        if (result.name.isEmpty()) {
+                            result.name =
+                                object.value(QStringLiteral("name")).toString();
+                        }
+                        if (result.face.isEmpty()) {
+                            result.face = fixPicUrl(
+                                object.value(QStringLiteral("face")).toString());
+                        }
+                        if (result.sign.isEmpty()) {
+                            result.sign = object.value(QStringLiteral("sign")).toString();
+                        }
+                        if (result.level == 0) {
+                            result.level = object.value(QStringLiteral("level"))
+                                               .toString()
+                                               .toInt();
+                        }
+                        if (!result.vip) {
+                            const QJsonObject vip =
+                                object.value(QStringLiteral("vip")).toObject();
+                            result.vip = vip.value(QStringLiteral("status")).toInt() == 1
+                                         || vip.value(QStringLiteral("type")).toInt() > 0;
+                        }
+                    }
+                    callback(result, {});
+                });
+    });
+}
+
+void BiliClient::loadSpaceDynamics(const QString &mid, const QString &offset,
+                                   const DynamicsCallback &callback)
+{
+    ensureBuvid([this, mid, offset, callback](bool ok) {
+        if (!ok) {
+            callback({}, QStringLiteral("初始化网页会话失败，请稍后重试"));
+            return;
+        }
+        loadSpaceDynamicsImpl(mid, offset, callback, 3);
+    });
+}
+
+void BiliClient::loadSpaceDynamicsImpl(const QString &mid, const QString &offset,
+                                       const DynamicsCallback &callback, int attemptsLeft)
+{
+    ensureWbi([this, mid, offset, callback, attemptsLeft](bool ok) {
+        if (!ok) {
+            callback({}, QStringLiteral("获取动态签名失败，请检查网络后重试"));
+            return;
+        }
+        QList<QPair<QString, QString>> parameters = {
+            {QStringLiteral("host_mid"), mid}
+        };
+        if (!offset.isEmpty())
+            parameters.append({QStringLiteral("offset"), offset});
+        const QByteArray query = signWbi(parameters);
+        if (query.isEmpty()) {
+            callback({}, QStringLiteral("动态签名生成失败"));
+            return;
+        }
+        const QUrl url = QUrl::fromEncoded(
+            QByteArray("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/space?")
+                + query,
+            QUrl::StrictMode);
+        const QString referer = QStringLiteral("https://space.bilibili.com/%1/dynamic").arg(mid);
+        getJson(url, referer,
+                [this, mid, offset, callback, attemptsLeft](const QJsonObject &root,
+                                                            const QString &error) {
+                    if (!error.isEmpty()) {
+                        callback({}, error);
+                        return;
+                    }
+                    const int code = root.value(QStringLiteral("code")).toInt();
+                    if (code == -352 && attemptsLeft > 0) {
+                        clearWbiKeys();
+                        QTimer::singleShot(600, this,
+                                           [this, mid, offset, callback, attemptsLeft]() {
+                                               loadSpaceDynamicsImpl(mid, offset, callback,
+                                                                     attemptsLeft - 1);
+                                           });
+                        return;
+                    }
+                    if (code != 0) {
+                        callback({},
+                                 QStringLiteral("加载动态失败：%1").arg(apiMessage(root, code)));
+                        return;
+                    }
+                    const QJsonObject data = root.value(QStringLiteral("data")).toObject();
+                    const DynamicPage page = parseDynamicPage(data);
+                    if (page.items.isEmpty() && attemptsLeft > 0) {
+                        QTimer::singleShot(1000, this,
+                                           [this, mid, offset, callback, attemptsLeft]() {
+                                               loadSpaceDynamicsImpl(mid, offset, callback,
+                                                                     attemptsLeft - 1);
+                                           });
+                        return;
+                    }
+                    callback(page, {});
+                });
+    });
+}
+
+void BiliClient::loadFollowingDynamics(const QString &offset, const DynamicsCallback &callback)
+{
+    if (cookieValue(QStringLiteral("SESSDATA")).isEmpty()) {
+        callback({}, QStringLiteral("请先登录后查看动态"));
+        return;
+    }
+    ensureBuvid([this, offset, callback](bool ok) {
+        if (!ok) {
+            callback({}, QStringLiteral("初始化网页会话失败，请稍后重试"));
+            return;
+        }
+        loadFollowingDynamicsImpl(offset, callback, true);
+    });
+}
+
+void BiliClient::loadFollowingDynamicsImpl(const QString &offset,
+                                           const DynamicsCallback &callback,
+                                           bool allowRetry)
+{
+    ensureWbi([this, offset, callback, allowRetry](bool ok) {
+        if (!ok) {
+            callback({}, QStringLiteral("获取动态签名失败，请检查网络后重试"));
+            return;
+        }
+        QList<QPair<QString, QString>> parameters = {
+            {QStringLiteral("type"), QStringLiteral("all")},
+            {QStringLiteral("page"), QStringLiteral("1")},
+            {QStringLiteral("platform"), QStringLiteral("web")}
+        };
+        if (!offset.isEmpty())
+            parameters.append({QStringLiteral("offset"), offset});
+        const QByteArray query = signWbi(parameters);
+        if (query.isEmpty()) {
+            callback({}, QStringLiteral("动态签名生成失败"));
+            return;
+        }
+        const QUrl url = QUrl::fromEncoded(
+            QByteArray("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?") + query,
+            QUrl::StrictMode);
+        getJson(url, QString::fromLatin1(kDefaultReferer),
+                [this, offset, callback, allowRetry](const QJsonObject &root,
+                                                     const QString &error) {
+                    if (!error.isEmpty()) {
+                        callback({}, error);
+                        return;
+                    }
+                    const int code = root.value(QStringLiteral("code")).toInt();
+                    if (code == -352 && allowRetry) {
+                        clearWbiKeys();
+                        QTimer::singleShot(400, this, [this, offset, callback]() {
+                            loadFollowingDynamicsImpl(offset, callback, false);
+                        });
+                        return;
+                    }
+                    if (code == -101) {
+                        callback({}, QStringLiteral("请先登录后查看动态"));
+                        return;
+                    }
+                    if (code != 0) {
+                        callback({},
+                                 QStringLiteral("加载动态失败：%1").arg(apiMessage(root, code)));
+                        return;
+                    }
+                    callback(parseDynamicPage(root.value(QStringLiteral("data")).toObject()), {});
+                });
+    });
+}
+

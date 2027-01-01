@@ -129,6 +129,7 @@ VideoCard::VideoCard(const VideoItem &video, ImageLoader *loader, QWidget *paren
     title->setFixedHeight(38);
     title->setAttribute(Qt::WA_TransparentForMouseEvents, true);
     layout->addWidget(title);
+    m_titleLabel = title;
 
     QString meta = video.author;
     const QString date = util::formatDate(video.pubdate);
@@ -153,6 +154,18 @@ VideoCard::VideoCard(const VideoItem &video, ImageLoader *loader, QWidget *paren
                 m_cover->setPixmap(pixmap);
         });
     }
+}
+
+void VideoCard::setCardWidth(int width)
+{
+    width = qMax(160, width);
+    const int coverHeight = qMax(80, width * 9 / 16);
+    m_cardHeight = coverHeight + 6 + 38 + 6 + 18 + 4;
+    setFixedSize(width, m_cardHeight);
+    if (m_cover)
+        m_cover->setFixedSize(width, coverHeight);
+    if (m_titleLabel)
+        m_titleLabel->setFixedHeight(38);
 }
 
 void VideoCard::mouseReleaseEvent(QMouseEvent *event)
@@ -241,9 +254,9 @@ void VideoGrid::relayout()
     m_emptyLabel->hide();
 
     const int available = width();
-    int columns = qMax(1, (available + kHorizontalSpacing)
-                               / (kCardWidth + kHorizontalSpacing));
-    columns = qMin(columns, m_cards.size());
+    // 每行固定 4 个视频，卡片宽度按可用宽度均分，窗口放大也不会挤成更多列。
+    const int columns = qMin(4, m_cards.size());
+    const int cardWidth = qMax(160, (available - (columns - 1) * kHorizontalSpacing) / columns);
 
     const bool reposition = (columns != m_columns) || (m_layout->count() != m_cards.size());
     if (reposition) {
@@ -255,12 +268,12 @@ void VideoGrid::relayout()
         }
         m_columns = columns;
     }
+    for (VideoCard *card : m_cards)
+        card->setCardWidth(cardWidth);
+    m_layout->setContentsMargins(0, 0, 0, 0);
 
-    const int usedWidth = columns * kCardWidth + (columns - 1) * kHorizontalSpacing;
-    const int extra = qMax(0, available - usedWidth);
-    m_layout->setContentsMargins(extra / 2, 0, extra - extra / 2, 0);
-
+    const int cardHeight = m_cards.first()->cardHeight();
     const int rows = (m_cards.size() + columns - 1) / columns;
-    setMinimumHeight(rows * kCardHeight + (rows - 1) * kVerticalSpacing);
+    setMinimumHeight(rows * cardHeight + (rows - 1) * kVerticalSpacing);
     updateGeometry();
 }

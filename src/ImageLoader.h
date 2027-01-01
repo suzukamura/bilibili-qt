@@ -23,6 +23,8 @@ public:
 
     void load(const QString &url, QObject *context, const Callback &callback,
               const QSize &thumbnail = QSize(480, 270));
+    void setDiskCacheLimit(qint64 bytes);
+    void clearCache();
 
 private:
     struct Waiter

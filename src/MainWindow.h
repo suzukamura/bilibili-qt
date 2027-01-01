@@ -17,6 +17,7 @@ class VideoGrid;
 class QAudioOutput;
 class QButtonGroup;
 class QCheckBox;
+class QToolButton;
 class QTimer;
 class QVBoxLayout;
 class QCloseEvent;
@@ -53,8 +54,12 @@ private:
 
     void setupUi();
     QWidget *createHeader(QWidget *parent);
+    QWidget *createSidebar(QWidget *parent);
     void setupBrowsePage(QWidget *parent);
     void setupVideoPage(QWidget *parent);
+    void setupDynamicPage(QWidget *parent);
+    void setupProfilePage(QWidget *parent);
+    void setupSettingsPage(QWidget *parent);
 
     void refreshAccount();
     void updateAccountUi();
@@ -63,8 +68,13 @@ private:
     void logout();
 
     void goHome();
+    void goFeatured();
     void showBrowsePage();
     void showVideoPage();
+    void showDynamicPage();
+    void showProfilePage();
+    void showSettingsPage();
+    void selectSidebarPage(int id);
     void leaveVideoPage();
     void backToBrowse();
     void openVideo(const QString &bvid);
@@ -74,11 +84,24 @@ private:
     void checkCategory(int id);
     void checkPopularCategory();
 
+    void rememberRecommendScroll();
     void loadRecommend(bool more);
     void loadPopular(bool more);
     void loadSearchPage(int page, bool resetSearch);
     void loadMore();
     void maybeLoadMore();
+    void loadDynamicFeed(bool more);
+    QWidget *buildDynamicCard(const DynamicItem &item);
+    void addDynamicMedia(QVBoxLayout *layout, const QList<DynamicImage> &images,
+                         const QString &bvid, const QString &title, const QString &cover,
+                         const QString &duration, const QString &stat, QWidget *parent);
+    void loadProfilePage(bool force);
+    void updateProfileHeader();
+    void loadProfileDynamics(bool more);
+    void loadProfileVideos(bool more);
+    void onProfileTabClicked(int id);
+    void loadPerformanceSettings();
+    void applyPerformanceSettings();
     void showVideoDetail(const VideoDetail &detail);
     void showUserError(const QString &title, const QString &message);
 
@@ -115,6 +138,7 @@ private:
     void doLike();
     void doCoin();
     void doFavorite();
+    void sendDanmaku();
     void onCommentSend();
     void clearCommentsUi();
     void loadDanmakuForCurrentVideo();
@@ -140,6 +164,10 @@ private:
     QStackedWidget *m_stack = nullptr;
     QWidget *m_browsePage = nullptr;
     QWidget *m_videoPage = nullptr;
+    QWidget *m_dynamicPage = nullptr;
+    QWidget *m_profilePage = nullptr;
+    QWidget *m_settingsPage = nullptr;
+    QWidget *m_returnPage = nullptr;
     QScrollArea *m_browseScroll = nullptr;
     QScrollArea *m_videoScroll = nullptr;
 
@@ -149,6 +177,52 @@ private:
     QLabel *m_avatarLabel = nullptr;
     QLabel *m_accountLabel = nullptr;
 
+    QButtonGroup *m_sidebarGroup = nullptr;
+    QToolButton *m_sidebarHomeButton = nullptr;
+    QToolButton *m_sidebarFeaturedButton = nullptr;
+    QToolButton *m_sidebarDynamicButton = nullptr;
+    QToolButton *m_sidebarProfileButton = nullptr;
+    QToolButton *m_sidebarAvatarButton = nullptr;
+    QToolButton *m_sidebarUploadButton = nullptr;
+    QToolButton *m_sidebarMessageButton = nullptr;
+    QToolButton *m_sidebarMoonButton = nullptr;
+    QToolButton *m_sidebarSettingsButton = nullptr;
+
+    QScrollArea *m_dynamicScroll = nullptr;
+    QVBoxLayout *m_dynamicLayout = nullptr;
+    QLabel *m_dynamicStatus = nullptr;
+    QPushButton *m_dynamicLoginButton = nullptr;
+    QPushButton *m_dynamicMoreButton = nullptr;
+
+    QStackedWidget *m_profileRootStack = nullptr;
+    QScrollArea *m_profileScroll = nullptr;
+    QLabel *m_profileBanner = nullptr;
+    QLabel *m_profileAvatar = nullptr;
+    QLabel *m_profileName = nullptr;
+    QLabel *m_profileLevel = nullptr;
+    QLabel *m_profileUid = nullptr;
+    QLabel *m_profileVip = nullptr;
+    QLabel *m_profileSign = nullptr;
+    QLabel *m_profileFollowing = nullptr;
+    QLabel *m_profileFans = nullptr;
+    QLabel *m_profileLikes = nullptr;
+    QPushButton *m_profileLoginButton = nullptr;
+    QButtonGroup *m_profileTabGroup = nullptr;
+    QStackedWidget *m_profileTabStack = nullptr;
+    QVBoxLayout *m_profileDynamicLayout = nullptr;
+    QLabel *m_profileDynamicStatus = nullptr;
+    QPushButton *m_profileMoreButton = nullptr;
+    VideoGrid *m_profileGrid = nullptr;
+    QLabel *m_profileVideoStatus = nullptr;
+    QPushButton *m_profileVideoMoreButton = nullptr;
+
+    QComboBox *m_danmakuFpsCombo = nullptr;
+    QComboBox *m_danmakuDensityCombo = nullptr;
+    QComboBox *m_danmakuMaxCombo = nullptr;
+    QComboBox *m_videoScaleCombo = nullptr;
+    QComboBox *m_imageCacheCombo = nullptr;
+    QPushButton *m_clearImageCacheButton = nullptr;
+
     QButtonGroup *m_categoryGroup = nullptr;
     VideoGrid *m_grid = nullptr;
 
@@ -156,7 +230,10 @@ private:
     QPushButton *m_likeButton = nullptr;
     QPushButton *m_coinButton = nullptr;
     QPushButton *m_favoriteButton = nullptr;
-    QCheckBox *m_danmakuCheck = nullptr;
+    QToolButton *m_danmakuToggle = nullptr;
+    QToolButton *m_danmakuSettings = nullptr;
+    QLineEdit *m_danmakuInput = nullptr;
+    QPushButton *m_danmakuSendButton = nullptr;
     QPushButton *m_playButton = nullptr;
     QPushButton *m_centerPlayButton = nullptr;
     QPushButton *m_muteButton = nullptr;
@@ -239,4 +316,24 @@ private:
     QHash<QString, int> m_replyPages;
     QSet<QString> m_replyLoading;
     QSet<QString> m_seen;
+    QList<VideoItem> m_recommendCache;
+    int m_recommendScroll = 0;
+
+    UserProfile m_profile;
+    QString m_profileMid;
+    bool m_profileLoaded = false;
+    int m_profileSerial = 0;
+    QString m_profileDynOffset;
+    QString m_profileVideoOffset;
+    bool m_profileDynLoading = false;
+    bool m_profileDynHasMore = false;
+    int m_profileDynSerial = 0;
+    int m_profileVideoPage = 0;
+    bool m_profileVideoLoading = false;
+    bool m_profileVideoHasMore = false;
+    int m_profileVideoSerial = 0;
+    QString m_dynamicOffset;
+    bool m_dynamicLoading = false;
+    bool m_dynamicHasMore = false;
+    int m_dynamicSerial = 0;
 };

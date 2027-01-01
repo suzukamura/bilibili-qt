@@ -43,6 +43,10 @@ public:
         std::function<void(const CommentPage &page, const QString &error)>;
     using DanmakuCallback =
         std::function<void(const QList<DanmakuItem> &items, const QString &error)>;
+    using ProfileCallback =
+        std::function<void(const UserProfile &profile, const QString &error)>;
+    using DynamicsCallback =
+        std::function<void(const DynamicPage &page, const QString &error)>;
     using FolderCreateCallback = std::function<void(bool ok, const QString &message,
                                                     const FavoriteFolder &folder)>;
 
@@ -59,6 +63,10 @@ public:
                       int region = 0);
     void loadPopular(int page, const VideosCallback &callback);
     void loadRecommend(int index, const VideosCallback &callback);
+    void loadUserProfile(const QString &mid, const ProfileCallback &callback);
+    void loadSpaceDynamics(const QString &mid, const QString &offset,
+                           const DynamicsCallback &callback);
+    void loadFollowingDynamics(const QString &offset, const DynamicsCallback &callback);
     void loadVideoDetail(const QString &bvid, const DetailCallback &callback);
     void loadPlayInfo(const QString &bvid, const QString &cid, int qn, bool useDash,
                       const PlayCallback &callback);
@@ -68,6 +76,9 @@ public:
 
     void loadDanmaku(const QString &cid, const QString &aid, int durationSecs,
                      const QString &bvid, const DanmakuCallback &callback);
+    void sendDanmaku(const QString &aid, const QString &cid, const QString &bvid,
+                     const QString &text, int progressMs, int mode,
+                     const ActionCallback &callback);
     void likeVideo(const QString &bvid, bool like, const ActionCallback &callback);
     void coinVideo(const QString &bvid, int count, const ActionCallback &callback);
     void loadFavoriteFolders(const QString &mid, const QString &aid,
@@ -105,6 +116,12 @@ private:
     void searchVideosImpl(const QString &keyword, int page, const VideosCallback &callback,
                           int region, bool allowRetry);
     void loadRecommendImpl(int index, const VideosCallback &callback, bool allowRetry);
+    void loadSpaceDynamicsImpl(const QString &mid, const QString &offset,
+                               const DynamicsCallback &callback, int attemptsLeft);
+    void loadProfileBanner(const QString &mid, const UserProfile &profile,
+                           const ProfileCallback &callback, bool allowRetry);
+    void loadFollowingDynamicsImpl(const QString &offset, const DynamicsCallback &callback,
+                                   bool allowRetry);
     void loadPlayInfoImpl(const QString &bvid, const QString &cid, int qn, bool useDash,
                           bool allowFallback, const PlayCallback &callback);
     void loadCommentsImpl(const QString &aid, const QString &offset, bool allowRetry,

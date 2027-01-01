@@ -25,6 +25,19 @@ ImageLoader::ImageLoader(QObject *parent)
     m_cache.setMaxCost(256);
 }
 
+void ImageLoader::setDiskCacheLimit(qint64 bytes)
+{
+    if (m_diskCache)
+        m_diskCache->setMaximumCacheSize(qMax<qint64>(0, bytes));
+}
+
+void ImageLoader::clearCache()
+{
+    if (m_diskCache)
+        m_diskCache->clear();
+    m_cache.clear();
+}
+
 void ImageLoader::load(const QString &url, QObject *context, const Callback &callback,
                        const QSize &thumbnail)
 {

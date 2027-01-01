@@ -20,10 +20,12 @@
 #include <QCloseEvent>
 #include <QComboBox>
 #include <QCursor>
+#include <QDesktopServices>
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QInputDialog>
 #include <QEvent>
@@ -33,12 +35,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStackedWidget>
@@ -47,10 +52,12 @@
 #include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTextEdit>
+#include <QToolButton>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include <climits>
+#include <cmath>
 
 namespace {
 
@@ -138,6 +145,149 @@ CommentItem *findComment(QList<CommentItem> &comments, const QString &rpid)
             return nested;
     }
     return nullptr;
+}
+
+QPixmap sidebarIconPixmap(int kind, const QColor &color)
+{
+    QPixmap pixmap(24, 24);
+    pixmap.fill(Qt::transparent);
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+
+    switch (kind) {
+    case 0: { // 首页
+        QPainterPath path;
+        path.moveTo(12, 3);
+        path.lineTo(21, 11);
+        path.lineTo(19, 11);
+        path.lineTo(19, 20);
+        path.lineTo(14.5, 20);
+        path.lineTo(14.5, 14.5);
+        path.lineTo(9.5, 14.5);
+        path.lineTo(9.5, 20);
+        path.lineTo(5, 20);
+        path.lineTo(5, 11);
+        path.lineTo(3, 11);
+        path.closeSubpath();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(path);
+        break;
+    }
+    case 1: { // 精选
+        QPainterPath path;
+        path.moveTo(5, 4);
+        path.lineTo(19, 4);
+        path.lineTo(19, 21);
+        path.lineTo(12, 16.5);
+        path.lineTo(5, 21);
+        path.closeSubpath();
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawPath(path);
+        painter.setBrush(Qt::white);
+        QPainterPath triangle;
+        triangle.moveTo(9.5, 8.5);
+        triangle.lineTo(15, 11.5);
+        triangle.lineTo(9.5, 14.5);
+        triangle.closeSubpath();
+        painter.drawPath(triangle);
+        break;
+    }
+    case 2: { // 动态
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        for (int i = 0; i < 4; ++i) {
+            painter.save();
+            painter.translate(12, 12);
+            painter.rotate(90 * i);
+            QPainterPath petal;
+            petal.moveTo(0, 0);
+            petal.cubicTo(9, -1, 9, -9, 2, -10);
+            petal.cubicTo(-3, -10, -4, -3, 0, 0);
+            petal.closeSubpath();
+            painter.drawPath(petal);
+            painter.restore();
+        }
+        break;
+    }
+    case 3: { // 我的
+        painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(color);
+        painter.drawRoundedRect(QRectF(3, 7, 18, 12), 3, 3);
+        painter.drawLine(QPointF(8, 7), QPointF(6, 3.5));
+        painter.drawLine(QPointF(16, 7), QPointF(18, 3.5));
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(Qt::white);
+        painter.drawEllipse(QPointF(8.5, 13.5), 1.8, 1.8);
+        painter.drawEllipse(QPointF(15.5, 13.5), 1.8, 1.8);
+        break;
+    }
+    case 4: { // 投稿
+        painter.setPen(QPen(color, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawLine(QPointF(12, 4), QPointF(12, 15));
+        painter.drawLine(QPointF(7, 9), QPointF(12, 4));
+        painter.drawLine(QPointF(17, 9), QPointF(12, 4));
+        painter.drawLine(QPointF(4.5, 15), QPointF(4.5, 20));
+        painter.drawLine(QPointF(4.5, 20), QPointF(19.5, 20));
+        painter.drawLine(QPointF(19.5, 20), QPointF(19.5, 15));
+        break;
+    }
+    case 5: { // 消息
+        painter.setPen(QPen(color, 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(3.5, 6, 17, 13), 2.5, 2.5);
+        painter.drawLine(QPointF(4, 7), QPointF(12, 13.5));
+        painter.drawLine(QPointF(20, 7), QPointF(12, 13.5));
+        break;
+    }
+    case 6: { // 夜间模式
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(color);
+        painter.drawEllipse(QRectF(4, 2.5, 15, 18));
+        painter.setCompositionMode(QPainter::CompositionMode_Clear);
+        painter.drawEllipse(QRectF(9, 1.5, 15, 18));
+        painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
+        break;
+    }
+    case 7: { // 设置
+        painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setBrush(Qt::NoBrush);
+        QPainterPath gear;
+        for (int i = 0; i < 16; ++i) {
+            const double angle = 3.14159265358979323846 * i / 8.0;
+            const double radius = (i % 2 == 0) ? 9.5 : 7.0;
+            const QPointF point(12.0 + radius * std::cos(angle),
+                                12.0 + radius * std::sin(angle));
+            if (i == 0)
+                gear.moveTo(point);
+            else
+                gear.lineTo(point);
+        }
+        gear.closeSubpath();
+        painter.drawPath(gear);
+        painter.drawEllipse(QPointF(12, 12), 3.2, 3.2);
+        break;
+    }
+    default:
+        break;
+    }
+    return pixmap;
+}
+
+QIcon sidebarNavIcon(int kind)
+{
+    QIcon icon;
+    icon.addPixmap(sidebarIconPixmap(kind, QColor(QStringLiteral("#61666d"))),
+                   QIcon::Normal, QIcon::Off);
+    icon.addPixmap(sidebarIconPixmap(kind, QColor(QStringLiteral("#9499a0"))),
+                   QIcon::Active, QIcon::Off);
+    icon.addPixmap(sidebarIconPixmap(kind, QColor(QStringLiteral("#fb7299"))),
+                   QIcon::Normal, QIcon::On);
+    icon.addPixmap(sidebarIconPixmap(kind, QColor(QStringLiteral("#fb7299"))),
+                   QIcon::Active, QIcon::On);
+    return icon;
 }
 
 QIcon makeSearchIcon()
@@ -257,6 +407,45 @@ QIcon playerFullscreenIcon(bool fullscreen)
     return QIcon(pixmap);
 }
 
+QIcon makeDanmakuToolIcon(bool settings, bool checked)
+{
+    QPixmap pixmap(48, 48);
+    pixmap.fill(Qt::transparent);
+
+    QPainter painter(&pixmap);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    QPen border(QColor(QStringLiteral("#61666d")));
+    border.setWidthF(2.4);
+    border.setJoinStyle(Qt::RoundJoin);
+    painter.setPen(border);
+    painter.setBrush(Qt::NoBrush);
+    painter.drawRoundedRect(QRectF(4, 6, 36, 28), 7, 7);
+
+    QFont font = painter.font();
+    font.setPixelSize(20);
+    font.setWeight(QFont::DemiBold);
+    painter.setFont(font);
+    painter.setPen(QColor(QStringLiteral("#61666d")));
+    painter.drawText(QRectF(4, 6, 36, 28), Qt::AlignCenter, QStringLiteral("弹"));
+
+    if (settings) {
+        painter.setPen(QPen(QColor(QStringLiteral("#61666d")), 2.0));
+        painter.setBrush(QColor(QStringLiteral("#ffffff")));
+        painter.drawEllipse(QPointF(38, 37), 6, 6);
+        painter.setPen(QPen(QColor(QStringLiteral("#61666d")), 2.0));
+        painter.drawLine(QPointF(38, 33), QPointF(38, 36));
+    } else if (checked) {
+        QPen check(QColor(QStringLiteral("#00aeec")));
+        check.setWidthF(3.0);
+        check.setCapStyle(Qt::RoundCap);
+        check.setJoinStyle(Qt::RoundJoin);
+        painter.setPen(check);
+        painter.drawLine(QPointF(29, 35), QPointF(34, 40));
+        painter.drawLine(QPointF(34, 40), QPointF(44, 29));
+    }
+    return QIcon(pixmap);
+}
+
 QIcon playerVolumeIcon(bool muted)
 {
     QPixmap pixmap(48, 48);
@@ -311,6 +500,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     setupUi();
     updateAccountUi();
+    loadPerformanceSettings();
 
     if (!m_proxy->start()) {
         statusBar()->showMessage(QStringLiteral("本地播放代理启动失败，视频将无法播放"));
@@ -357,13 +547,21 @@ void MainWindow::setupUi()
 
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("centralWidget"));
-    auto *root = new QVBoxLayout(central);
+    auto *root = new QHBoxLayout(central);
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    root->addWidget(createHeader(central));
+    root->addWidget(createSidebar(central));
 
-    m_stack = new QStackedWidget(central);
+    auto *mainArea = new QWidget(central);
+    mainArea->setObjectName(QStringLiteral("mainArea"));
+    auto *mainLayout = new QVBoxLayout(mainArea);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    mainLayout->setSpacing(0);
+
+    mainLayout->addWidget(createHeader(mainArea));
+
+    m_stack = new QStackedWidget(mainArea);
     m_stack->setObjectName(QStringLiteral("mainStack"));
 
     m_browsePage = new QWidget(m_stack);
@@ -374,10 +572,26 @@ void MainWindow::setupUi()
     m_videoPage->setObjectName(QStringLiteral("videoPage"));
     setupVideoPage(m_videoPage);
 
+    m_dynamicPage = new QWidget(m_stack);
+    m_dynamicPage->setObjectName(QStringLiteral("dynamicPage"));
+    setupDynamicPage(m_dynamicPage);
+
+    m_profilePage = new QWidget(m_stack);
+    m_profilePage->setObjectName(QStringLiteral("profilePage"));
+    setupProfilePage(m_profilePage);
+
+    m_settingsPage = new QWidget(m_stack);
+    m_settingsPage->setObjectName(QStringLiteral("settingsPage"));
+    setupSettingsPage(m_settingsPage);
+
     m_stack->addWidget(m_browsePage);
     m_stack->addWidget(m_videoPage);
+    m_stack->addWidget(m_dynamicPage);
+    m_stack->addWidget(m_profilePage);
+    m_stack->addWidget(m_settingsPage);
     m_stack->setCurrentWidget(m_browsePage);
-    root->addWidget(m_stack, 1);
+    mainLayout->addWidget(m_stack, 1);
+    root->addWidget(mainArea, 1);
 
     setCentralWidget(central);
     statusBar();
@@ -397,20 +611,6 @@ QWidget *MainWindow::createHeader(QWidget *parent)
     logo->setObjectName(QStringLiteral("logo"));
     layout->addWidget(logo);
 
-    auto *homeButton = new QPushButton(QStringLiteral("首页"), header);
-    homeButton->setObjectName(QStringLiteral("navButtonActive"));
-    homeButton->setCursor(Qt::PointingHandCursor);
-    connect(homeButton, &QPushButton::clicked, this, &MainWindow::goHome);
-    layout->addWidget(homeButton);
-
-    const QStringList disabledNav = {QStringLiteral("番剧"), QStringLiteral("直播")};
-    for (const QString &name : disabledNav) {
-        auto *button = new QPushButton(name, header);
-        button->setObjectName(QStringLiteral("navButton"));
-        button->setEnabled(false);
-        button->setToolTip(QStringLiteral("当前版本暂未接入"));
-        layout->addWidget(button);
-    }
 
     layout->addStretch(1);
 
@@ -459,6 +659,460 @@ QWidget *MainWindow::createHeader(QWidget *parent)
 
     layout->addLayout(accountLayout);
     return header;
+}
+
+QWidget *MainWindow::createSidebar(QWidget *parent)
+{
+    auto *side = new QFrame(parent);
+    side->setObjectName(QStringLiteral("sideBar"));
+    side->setFixedWidth(76);
+
+    auto *layout = new QVBoxLayout(side);
+    layout->setContentsMargins(0, 12, 0, 12);
+    layout->setSpacing(4);
+    layout->setAlignment(Qt::AlignHCenter);
+
+    m_sidebarGroup = new QButtonGroup(this);
+    m_sidebarGroup->setExclusive(true);
+
+    auto addNav = [&](int kind, const QString &text, int id, QToolButton **target) {
+        auto *button = new QToolButton(side);
+        button->setObjectName(QStringLiteral("sidebarButton"));
+        button->setCheckable(true);
+        button->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        button->setIcon(sidebarNavIcon(kind));
+        button->setIconSize(QSize(26, 26));
+        button->setText(text);
+        button->setToolTip(text);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setFixedSize(64, 60);
+        button->setAutoRaise(true);
+        m_sidebarGroup->addButton(button, id);
+        layout->addWidget(button, 0, Qt::AlignHCenter);
+        *target = button;
+    };
+
+    addNav(0, QStringLiteral("首页"), 0, &m_sidebarHomeButton);
+    addNav(1, QStringLiteral("精选"), 1, &m_sidebarFeaturedButton);
+    addNav(2, QStringLiteral("动态"), 2, &m_sidebarDynamicButton);
+    addNav(3, QStringLiteral("我的"), 3, &m_sidebarProfileButton);
+
+    layout->addStretch(1);
+
+    m_sidebarAvatarButton = new QToolButton(side);
+    m_sidebarAvatarButton->setObjectName(QStringLiteral("sidebarAvatarButton"));
+    m_sidebarAvatarButton->setIconSize(QSize(34, 34));
+    m_sidebarAvatarButton->setFixedSize(48, 48);
+    m_sidebarAvatarButton->setToolTip(QStringLiteral("未登录"));
+    m_sidebarAvatarButton->setCursor(Qt::PointingHandCursor);
+    m_sidebarAvatarButton->setAutoRaise(true);
+    m_sidebarAvatarButton->setIcon(QIcon(makeAvatarPlaceholder(
+        34, QStringLiteral("游"), QColor(QStringLiteral("#e3e5e7")),
+        QColor(QStringLiteral("#7d838b")))));
+    connect(m_sidebarAvatarButton, &QToolButton::clicked, this, [this]() {
+        if (m_account.loggedIn)
+            showProfilePage();
+        else
+            openLogin();
+    });
+    layout->addWidget(m_sidebarAvatarButton, 0, Qt::AlignHCenter);
+
+    auto addBottom = [&](int kind, const QString &tip, QToolButton **target) {
+        auto *button = new QToolButton(side);
+        button->setObjectName(QStringLiteral("sidebarIconButton"));
+        button->setIcon(sidebarNavIcon(kind));
+        button->setIconSize(QSize(22, 22));
+        button->setFixedSize(44, 40);
+        button->setToolTip(tip);
+        button->setCursor(Qt::PointingHandCursor);
+        button->setAutoRaise(true);
+        layout->addWidget(button, 0, Qt::AlignHCenter);
+        *target = button;
+        return button;
+    };
+
+    addBottom(4, QStringLiteral("投稿"), &m_sidebarUploadButton);
+    addBottom(5, QStringLiteral("消息"), &m_sidebarMessageButton);
+    addBottom(6, QStringLiteral("夜间模式"), &m_sidebarMoonButton);
+    addBottom(7, QStringLiteral("设置"), &m_sidebarSettingsButton);
+
+    connect(m_sidebarUploadButton, &QToolButton::clicked, this, []() {
+        QDesktopServices::openUrl(
+            QUrl(QStringLiteral("https://member.bilibili.com/platform/upload/video/frame")));
+    });
+    connect(m_sidebarMessageButton, &QToolButton::clicked, this, []() {
+        QDesktopServices::openUrl(QUrl(QStringLiteral("https://message.bilibili.com/")));
+    });
+    connect(m_sidebarMoonButton, &QToolButton::clicked, this, [this]() {
+        statusBar()->showMessage(QStringLiteral("夜间模式暂未接入"));
+    });
+    connect(m_sidebarSettingsButton, &QToolButton::clicked, this,
+            &MainWindow::showSettingsPage);
+
+    connect(m_sidebarGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        switch (id) {
+        case 0:
+            goHome();
+            break;
+        case 1:
+            goFeatured();
+            break;
+        case 2:
+            showDynamicPage();
+            break;
+        case 3:
+            showProfilePage();
+            break;
+        default:
+            break;
+        }
+    });
+
+    m_sidebarHomeButton->setChecked(true);
+    return side;
+}
+
+void MainWindow::setupDynamicPage(QWidget *parent)
+{
+    auto *layout = new QVBoxLayout(parent);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    m_dynamicScroll = new QScrollArea(parent);
+    m_dynamicScroll->setObjectName(QStringLiteral("dynamicScroll"));
+    m_dynamicScroll->setWidgetResizable(true);
+    m_dynamicScroll->setFrameShape(QFrame::NoFrame);
+    m_dynamicScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto *content = new QWidget(m_dynamicScroll);
+    content->setObjectName(QStringLiteral("dynamicContent"));
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(28, 18, 28, 24);
+    contentLayout->setSpacing(12);
+
+    auto *title = new QLabel(QStringLiteral("动态"), content);
+    title->setObjectName(QStringLiteral("pageTitle"));
+    contentLayout->addWidget(title);
+
+    m_dynamicStatus = new QLabel(content);
+    m_dynamicStatus->setObjectName(QStringLiteral("dynamicStatus"));
+    m_dynamicStatus->setAlignment(Qt::AlignCenter);
+    m_dynamicStatus->setWordWrap(true);
+    contentLayout->addWidget(m_dynamicStatus);
+
+    m_dynamicLoginButton = new QPushButton(QStringLiteral("登录后查看动态"), content);
+    m_dynamicLoginButton->setObjectName(QStringLiteral("loginButton"));
+    m_dynamicLoginButton->setCursor(Qt::PointingHandCursor);
+    m_dynamicLoginButton->setVisible(false);
+    connect(m_dynamicLoginButton, &QPushButton::clicked, this, &MainWindow::openLogin);
+    contentLayout->addWidget(m_dynamicLoginButton, 0, Qt::AlignHCenter);
+
+    m_dynamicLayout = new QVBoxLayout;
+    m_dynamicLayout->setSpacing(12);
+    contentLayout->addLayout(m_dynamicLayout);
+
+    m_dynamicMoreButton = new QPushButton(QStringLiteral("加载更多"), content);
+    m_dynamicMoreButton->setObjectName(QStringLiteral("moreButton"));
+    m_dynamicMoreButton->setCursor(Qt::PointingHandCursor);
+    m_dynamicMoreButton->setVisible(false);
+    connect(m_dynamicMoreButton, &QPushButton::clicked, this,
+            [this]() { loadDynamicFeed(true); });
+    contentLayout->addWidget(m_dynamicMoreButton, 0, Qt::AlignHCenter);
+    contentLayout->addStretch(1);
+
+    m_dynamicScroll->setWidget(content);
+    layout->addWidget(m_dynamicScroll);
+}
+
+void MainWindow::setupProfilePage(QWidget *parent)
+{
+    auto *pageLayout = new QVBoxLayout(parent);
+    pageLayout->setContentsMargins(0, 0, 0, 0);
+    pageLayout->setSpacing(0);
+
+    m_profileRootStack = new QStackedWidget(parent);
+    m_profileRootStack->setObjectName(QStringLiteral("profileRootStack"));
+
+    // 未登录时的提示页
+    auto *loginPage = new QWidget(m_profileRootStack);
+    loginPage->setObjectName(QStringLiteral("profileLoginPage"));
+    auto *loginLayout = new QVBoxLayout(loginPage);
+    loginLayout->addStretch(1);
+    auto *loginHint = new QLabel(QStringLiteral("登录后查看个人主页"), loginPage);
+    loginHint->setObjectName(QStringLiteral("profileLoginHint"));
+    loginHint->setAlignment(Qt::AlignCenter);
+    loginLayout->addWidget(loginHint);
+    m_profileLoginButton = new QPushButton(QStringLiteral("登录"), loginPage);
+    m_profileLoginButton->setObjectName(QStringLiteral("loginButton"));
+    m_profileLoginButton->setCursor(Qt::PointingHandCursor);
+    connect(m_profileLoginButton, &QPushButton::clicked, this, &MainWindow::openLogin);
+    loginLayout->addWidget(m_profileLoginButton, 0, Qt::AlignHCenter);
+    loginLayout->addStretch(1);
+    m_profileRootStack->addWidget(loginPage);
+
+    // 已登录后的个人主页
+    m_profileScroll = new QScrollArea(m_profileRootStack);
+    m_profileScroll->setObjectName(QStringLiteral("profileScroll"));
+    m_profileScroll->setWidgetResizable(true);
+    m_profileScroll->setFrameShape(QFrame::NoFrame);
+    m_profileScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto *holder = new QWidget(m_profileScroll);
+    holder->setObjectName(QStringLiteral("profileHolder"));
+    auto *holderLayout = new QHBoxLayout(holder);
+    holderLayout->setContentsMargins(0, 0, 0, 24);
+    holderLayout->setSpacing(0);
+
+    auto *content = new QWidget(holder);
+    content->setObjectName(QStringLiteral("profileContent"));
+    content->setFixedWidth(860);
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 12);
+    layout->setSpacing(12);
+
+    m_profileBanner = new QLabel(content);
+    m_profileBanner->setObjectName(QStringLiteral("profileBanner"));
+    m_profileBanner->setFixedHeight(150);
+    m_profileBanner->setAlignment(Qt::AlignCenter);
+    layout->addWidget(m_profileBanner);
+
+    auto *headerRow = new QHBoxLayout;
+    headerRow->setContentsMargins(24, 0, 24, 0);
+    headerRow->setSpacing(16);
+
+    m_profileAvatar = new QLabel(content);
+    m_profileAvatar->setObjectName(QStringLiteral("profileAvatar"));
+    m_profileAvatar->setFixedSize(84, 84);
+    m_profileAvatar->setAlignment(Qt::AlignCenter);
+    headerRow->addWidget(m_profileAvatar, 0, Qt::AlignTop);
+
+    auto *infoCol = new QVBoxLayout;
+    infoCol->setSpacing(6);
+    auto *nameRow = new QHBoxLayout;
+    nameRow->setSpacing(8);
+    m_profileName = new QLabel(content);
+    m_profileName->setObjectName(QStringLiteral("profileName"));
+    nameRow->addWidget(m_profileName);
+    m_profileLevel = new QLabel(content);
+    m_profileLevel->setObjectName(QStringLiteral("profileLevel"));
+    nameRow->addWidget(m_profileLevel);
+    m_profileUid = new QLabel(content);
+    m_profileUid->setObjectName(QStringLiteral("profileUid"));
+    nameRow->addWidget(m_profileUid);
+    m_profileVip = new QLabel(QStringLiteral("大会员"), content);
+    m_profileVip->setObjectName(QStringLiteral("profileVip"));
+    nameRow->addWidget(m_profileVip);
+    nameRow->addStretch(1);
+    infoCol->addLayout(nameRow);
+    m_profileSign = new QLabel(content);
+    m_profileSign->setObjectName(QStringLiteral("profileSign"));
+    m_profileSign->setWordWrap(true);
+    infoCol->addWidget(m_profileSign);
+    headerRow->addLayout(infoCol, 1);
+
+    auto *statsRow = new QHBoxLayout;
+    statsRow->setSpacing(26);
+    auto addStat = [&](QLabel *&value, const QString &labelText) {
+        auto *column = new QVBoxLayout;
+        column->setSpacing(2);
+        value = new QLabel(QStringLiteral("0"), content);
+        value->setObjectName(QStringLiteral("profileStatNumber"));
+        value->setAlignment(Qt::AlignCenter);
+        column->addWidget(value);
+        auto *label = new QLabel(labelText, content);
+        label->setObjectName(QStringLiteral("profileStatLabel"));
+        label->setAlignment(Qt::AlignCenter);
+        column->addWidget(label);
+        statsRow->addLayout(column);
+    };
+    addStat(m_profileFollowing, QStringLiteral("关注数"));
+    addStat(m_profileFans, QStringLiteral("粉丝数"));
+    addStat(m_profileLikes, QStringLiteral("获赞数"));
+    headerRow->addLayout(statsRow);
+    layout->addLayout(headerRow);
+
+    auto *tabsRow = new QHBoxLayout;
+    tabsRow->setContentsMargins(24, 0, 24, 0);
+    tabsRow->setSpacing(26);
+    m_profileTabGroup = new QButtonGroup(this);
+    m_profileTabGroup->setExclusive(true);
+    const QStringList tabNames = {QStringLiteral("动态"), QStringLiteral("投稿"),
+                                  QStringLiteral("合集和系列")};
+    for (int i = 0; i < tabNames.size(); ++i) {
+        auto *tab = new QPushButton(tabNames.at(i), content);
+        tab->setObjectName(QStringLiteral("profileTab"));
+        tab->setCheckable(true);
+        tab->setChecked(i == 0);
+        tab->setCursor(Qt::PointingHandCursor);
+        m_profileTabGroup->addButton(tab, i);
+        tabsRow->addWidget(tab);
+    }
+    tabsRow->addStretch(1);
+    layout->addLayout(tabsRow);
+    connect(m_profileTabGroup, &QButtonGroup::idClicked, this,
+            &MainWindow::onProfileTabClicked);
+
+    m_profileTabStack = new QStackedWidget(content);
+    m_profileTabStack->setObjectName(QStringLiteral("profileTabStack"));
+
+    // 动态
+    auto *dynTab = new QWidget(m_profileTabStack);
+    auto *dynLayout = new QVBoxLayout(dynTab);
+    dynLayout->setContentsMargins(0, 0, 0, 0);
+    dynLayout->setSpacing(12);
+    m_profileDynamicStatus = new QLabel(dynTab);
+    m_profileDynamicStatus->setObjectName(QStringLiteral("dynamicStatus"));
+    m_profileDynamicStatus->setAlignment(Qt::AlignCenter);
+    m_profileDynamicStatus->setWordWrap(true);
+    dynLayout->addWidget(m_profileDynamicStatus);
+    m_profileDynamicLayout = new QVBoxLayout;
+    m_profileDynamicLayout->setSpacing(12);
+    dynLayout->addLayout(m_profileDynamicLayout);
+    m_profileMoreButton = new QPushButton(QStringLiteral("加载更多"), dynTab);
+    m_profileMoreButton->setObjectName(QStringLiteral("moreButton"));
+    m_profileMoreButton->setCursor(Qt::PointingHandCursor);
+    m_profileMoreButton->setVisible(false);
+    connect(m_profileMoreButton, &QPushButton::clicked, this,
+            [this]() { loadProfileDynamics(true); });
+    dynLayout->addWidget(m_profileMoreButton, 0, Qt::AlignHCenter);
+    dynLayout->addStretch(1);
+    m_profileTabStack->addWidget(dynTab);
+
+    // 投稿
+    auto *videoTab = new QWidget(m_profileTabStack);
+    auto *videoLayout = new QVBoxLayout(videoTab);
+    videoLayout->setContentsMargins(24, 0, 24, 0);
+    videoLayout->setSpacing(10);
+    m_profileVideoStatus = new QLabel(videoTab);
+    m_profileVideoStatus->setObjectName(QStringLiteral("dynamicStatus"));
+    m_profileVideoStatus->setAlignment(Qt::AlignCenter);
+    m_profileVideoStatus->setWordWrap(true);
+    videoLayout->addWidget(m_profileVideoStatus);
+    m_profileGrid = new VideoGrid(m_imageLoader, videoTab);
+    m_profileGrid->setObjectName(QStringLiteral("videoGrid"));
+    m_profileGrid->setEmptyText(QStringLiteral("暂无投稿"));
+    connect(m_profileGrid, &VideoGrid::videoActivated, this, &MainWindow::openVideo);
+    videoLayout->addWidget(m_profileGrid);
+    m_profileVideoMoreButton = new QPushButton(QStringLiteral("加载更多"), videoTab);
+    m_profileVideoMoreButton->setObjectName(QStringLiteral("moreButton"));
+    m_profileVideoMoreButton->setCursor(Qt::PointingHandCursor);
+    m_profileVideoMoreButton->setVisible(false);
+    connect(m_profileVideoMoreButton, &QPushButton::clicked, this,
+            [this]() { loadProfileVideos(true); });
+    videoLayout->addWidget(m_profileVideoMoreButton, 0, Qt::AlignHCenter);
+    m_profileTabStack->addWidget(videoTab);
+
+    // 合集和系列
+    auto *collectionTab = new QWidget(m_profileTabStack);
+    auto *collectionLayout = new QVBoxLayout(collectionTab);
+    auto *collectionHint = new QLabel(QStringLiteral("合集和系列暂未接入"), collectionTab);
+    collectionHint->setObjectName(QStringLiteral("dynamicStatus"));
+    collectionHint->setAlignment(Qt::AlignCenter);
+    collectionLayout->addStretch(1);
+    collectionLayout->addWidget(collectionHint);
+    collectionLayout->addStretch(1);
+    m_profileTabStack->addWidget(collectionTab);
+
+    layout->addWidget(m_profileTabStack);
+    layout->addStretch(1);
+
+    holderLayout->addStretch(1);
+    holderLayout->addWidget(content);
+    holderLayout->addStretch(1);
+    m_profileScroll->setWidget(holder);
+    m_profileRootStack->addWidget(m_profileScroll);
+    pageLayout->addWidget(m_profileRootStack);
+}
+
+void MainWindow::setupSettingsPage(QWidget *parent)
+{
+    auto *layout = new QVBoxLayout(parent);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+
+    auto *scroll = new QScrollArea(parent);
+    scroll->setObjectName(QStringLiteral("settingsScroll"));
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    auto *content = new QWidget(scroll);
+    content->setObjectName(QStringLiteral("settingsContent"));
+    auto *contentLayout = new QVBoxLayout(content);
+    contentLayout->setContentsMargins(60, 24, 60, 32);
+    contentLayout->setSpacing(14);
+
+    auto *title = new QLabel(QStringLiteral("设置"), content);
+    title->setObjectName(QStringLiteral("pageTitle"));
+    contentLayout->addWidget(title);
+
+    auto *section = new QLabel(QStringLiteral("性能"), content);
+    section->setObjectName(QStringLiteral("settingsSection"));
+    contentLayout->addWidget(section);
+
+    auto addComboRow = [&](const QString &labelText, QComboBox *&combo,
+                           const QList<QPair<QString, int>> &items) {
+        auto *row = new QHBoxLayout;
+        row->setSpacing(16);
+        auto *label = new QLabel(labelText, content);
+        label->setObjectName(QStringLiteral("settingsLabel"));
+        row->addWidget(label);
+        row->addStretch(1);
+        combo = new QComboBox(content);
+        combo->setObjectName(QStringLiteral("settingsCombo"));
+        combo->setMinimumWidth(190);
+        for (const QPair<QString, int> &item : items)
+            combo->addItem(item.first, item.second);
+        row->addWidget(combo);
+        contentLayout->addLayout(row);
+        connect(combo, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+                [this](int) { applyPerformanceSettings(); });
+    };
+
+    addComboRow(QStringLiteral("弹幕刷新帧率上限"), m_danmakuFpsCombo,
+                {{QStringLiteral("跟随显示器"), 0},
+                 {QStringLiteral("30 FPS"), 30},
+                 {QStringLiteral("60 FPS"), 60},
+                 {QStringLiteral("120 FPS"), 120}});
+    addComboRow(QStringLiteral("弹幕同屏密度"), m_danmakuDensityCombo,
+                {{QStringLiteral("低（4 行）"), 4},
+                 {QStringLiteral("中（8 行）"), 8},
+                 {QStringLiteral("高（12 行）"), 12}});
+    addComboRow(QStringLiteral("弹幕缓存上限"), m_danmakuMaxCombo,
+                {{QStringLiteral("2000 条"), 2000},
+                 {QStringLiteral("5000 条"), 5000},
+                 {QStringLiteral("10000 条"), 10000}});
+    addComboRow(QStringLiteral("视频画面缩放"), m_videoScaleCombo,
+                {{QStringLiteral("平滑（质量优先）"), 1},
+                 {QStringLiteral("快速（性能优先）"), 0}});
+    addComboRow(QStringLiteral("封面图片缓存上限"), m_imageCacheCombo,
+                {{QStringLiteral("64 MB"), 64},
+                 {QStringLiteral("128 MB"), 128},
+                 {QStringLiteral("256 MB"), 256},
+                 {QStringLiteral("512 MB"), 512}});
+
+    auto *clearRow = new QHBoxLayout;
+    clearRow->setSpacing(16);
+    auto *hint = new QLabel(
+        QStringLiteral("修改后立即生效；弹幕缓存上限在下次打开视频时应用。"), content);
+    hint->setObjectName(QStringLiteral("settingsHint"));
+    hint->setWordWrap(true);
+    clearRow->addWidget(hint, 1);
+    m_clearImageCacheButton = new QPushButton(QStringLiteral("清除图片缓存"), content);
+    m_clearImageCacheButton->setObjectName(QStringLiteral("actionButton"));
+    m_clearImageCacheButton->setCursor(Qt::PointingHandCursor);
+    connect(m_clearImageCacheButton, &QPushButton::clicked, this, [this]() {
+        if (m_imageLoader) {
+            m_imageLoader->clearCache();
+            statusBar()->showMessage(QStringLiteral("图片缓存已清除"));
+        }
+    });
+    clearRow->addWidget(m_clearImageCacheButton);
+    contentLayout->addLayout(clearRow);
+    contentLayout->addStretch(1);
+
+    scroll->setWidget(content);
+    layout->addWidget(scroll);
 }
 
 void MainWindow::setupBrowsePage(QWidget *parent)
@@ -590,9 +1244,6 @@ void MainWindow::setupVideoPage(QWidget *parent)
     m_pageLabel->setVisible(false);
     m_pageCombo->setVisible(false);
 
-    m_danmakuCheck = new QCheckBox(QStringLiteral("弹幕"), content);
-    m_danmakuCheck->setChecked(true);
-    selectors->addWidget(m_danmakuCheck);
     selectors->addStretch(1);
     layout->addLayout(selectors);
 
@@ -731,6 +1382,70 @@ void MainWindow::setupVideoPage(QWidget *parent)
     playerBottomLayout->addLayout(controls);
     playerOverlay->addWidget(playerBottomBar);
 
+    auto *danmakuBar = new QHBoxLayout;
+    danmakuBar->setSpacing(6);
+
+    m_danmakuToggle = new QToolButton(content);
+    m_danmakuToggle->setObjectName(QStringLiteral("danmakuToolButton"));
+    m_danmakuToggle->setCheckable(true);
+    m_danmakuToggle->setChecked(true);
+    m_danmakuToggle->setIcon(makeDanmakuToolIcon(false, true));
+    m_danmakuToggle->setIconSize(QSize(22, 22));
+    m_danmakuToggle->setAutoRaise(true);
+    m_danmakuToggle->setToolTip(QStringLiteral("显示/隐藏弹幕"));
+    m_danmakuToggle->setCursor(Qt::PointingHandCursor);
+    danmakuBar->addWidget(m_danmakuToggle);
+
+    m_danmakuSettings = new QToolButton(content);
+    m_danmakuSettings->setObjectName(QStringLiteral("danmakuToolButton"));
+    m_danmakuSettings->setIcon(makeDanmakuToolIcon(true, false));
+    m_danmakuSettings->setIconSize(QSize(22, 22));
+    m_danmakuSettings->setAutoRaise(true);
+    m_danmakuSettings->setToolTip(QStringLiteral("弹幕设置"));
+    m_danmakuSettings->setCursor(Qt::PointingHandCursor);
+    m_danmakuSettings->setPopupMode(QToolButton::InstantPopup);
+    auto *danmakuMenu = new QMenu(m_danmakuSettings);
+    const QList<QPair<QString, int>> densities = {
+        {QStringLiteral("低密度（4 行）"), 4},
+        {QStringLiteral("中密度（8 行）"), 8},
+        {QStringLiteral("高密度（12 行）"), 12}
+    };
+    for (const QPair<QString, int> &density : densities) {
+        QAction *action = danmakuMenu->addAction(density.first);
+        action->setCheckable(true);
+        action->setChecked(density.second == 8);
+        connect(action, &QAction::triggered, this, [this, lanes = density.second]() {
+            if (m_videoSurface)
+                m_videoSurface->setDanmakuDensity(lanes);
+        });
+    }
+    m_danmakuSettings->setMenu(danmakuMenu);
+    danmakuBar->addWidget(m_danmakuSettings);
+
+    m_danmakuInput = new QLineEdit(content);
+    m_danmakuInput->setObjectName(QStringLiteral("danmakuInput"));
+    m_danmakuInput->setPlaceholderText(QStringLiteral("发个友善的弹幕见证当下"));
+    m_danmakuInput->setMaxLength(100);
+    m_danmakuInput->setClearButtonEnabled(true);
+    danmakuBar->addWidget(m_danmakuInput, 1);
+
+    auto *etiquette = new QPushButton(QStringLiteral("弹幕礼仪 >"), content);
+    etiquette->setObjectName(QStringLiteral("danmakuEtiquette"));
+    etiquette->setCursor(Qt::PointingHandCursor);
+    etiquette->setFlat(true);
+    connect(etiquette, &QPushButton::clicked, this, []() {
+        QDesktopServices::openUrl(
+            QUrl(QStringLiteral("https://www.bilibili.com/blackboard/help.html#/?qid=359&pid=357")));
+    });
+    danmakuBar->addWidget(etiquette);
+
+    m_danmakuSendButton = new QPushButton(QStringLiteral("发送"), content);
+    m_danmakuSendButton->setObjectName(QStringLiteral("danmakuSendButton"));
+    m_danmakuSendButton->setCursor(Qt::PointingHandCursor);
+    danmakuBar->addWidget(m_danmakuSendButton);
+
+    layout->addLayout(danmakuBar);
+
     auto *actions = new QHBoxLayout;
     actions->setSpacing(8);
     m_likeButton = new QPushButton(QStringLiteral("点赞"), content);
@@ -840,10 +1555,14 @@ void MainWindow::setupVideoPage(QWidget *parent)
     connect(m_favoriteButton, &QPushButton::clicked, this, &MainWindow::doFavorite);
     connect(m_commentSendButton, &QPushButton::clicked, this, &MainWindow::onCommentSend);
     connect(m_commentMoreButton, &QPushButton::clicked, this, &MainWindow::loadMoreComments);
-    connect(m_danmakuCheck, &QCheckBox::toggled, this, [this](bool checked) {
+    connect(m_danmakuToggle, &QToolButton::toggled, this, [this](bool checked) {
         if (m_videoSurface)
             m_videoSurface->setDanmakuVisible(checked);
+        if (m_danmakuToggle)
+            m_danmakuToggle->setIcon(makeDanmakuToolIcon(false, checked));
     });
+    connect(m_danmakuSendButton, &QPushButton::clicked, this, &MainWindow::sendDanmaku);
+    connect(m_danmakuInput, &QLineEdit::returnPressed, this, &MainWindow::sendDanmaku);
 
     connect(m_audioPlayer, &QMediaPlayer::errorOccurred, this,
             &MainWindow::onDashAudioError);
@@ -880,6 +1599,17 @@ void MainWindow::refreshAccount()
         updateAccountUi();
         if (!error.isEmpty())
             statusBar()->showMessage(QStringLiteral("账号信息刷新失败：%1").arg(error));
+
+        if (!m_stack)
+            return;
+        if (m_stack->currentWidget() == m_profilePage) {
+            if (m_account.loggedIn)
+                showProfilePage();
+            else if (m_profileRootStack)
+                m_profileRootStack->setCurrentIndex(0);
+        }
+        if (m_stack->currentWidget() == m_dynamicPage)
+            showDynamicPage();
     });
 }
 
@@ -897,6 +1627,12 @@ void MainWindow::updateAccountUi()
         m_loginButton->setVisible(true);
         m_logoutButton->setVisible(false);
     }
+    if (m_sidebarAvatarButton) {
+        m_sidebarAvatarButton->setToolTip(
+            m_account.loggedIn
+                ? (m_account.uname.isEmpty() ? m_account.mid : m_account.uname)
+                : QStringLiteral("未登录"));
+    }
     updateAvatar();
 }
 
@@ -909,6 +1645,11 @@ void MainWindow::updateAvatar()
         m_avatarLabel->setPixmap(
             makeAvatarPlaceholder(36, QStringLiteral("游"), QColor(QStringLiteral("#e3e5e7")),
                                   QColor(QStringLiteral("#7d838b"))));
+        if (m_sidebarAvatarButton) {
+            m_sidebarAvatarButton->setIcon(QIcon(makeAvatarPlaceholder(
+                34, QStringLiteral("游"), QColor(QStringLiteral("#e3e5e7")),
+                QColor(QStringLiteral("#7d838b")))));
+        }
         return;
     }
 
@@ -917,6 +1658,11 @@ void MainWindow::updateAvatar()
         makeAvatarPlaceholder(36, name.isEmpty() ? QStringLiteral("我") : name,
                               QColor(QStringLiteral("#ffe4ec")),
                               QColor(QStringLiteral("#fb7299"))));
+    if (m_sidebarAvatarButton) {
+        m_sidebarAvatarButton->setIcon(QIcon(makeAvatarPlaceholder(
+            34, name.isEmpty() ? QStringLiteral("我") : name,
+            QColor(QStringLiteral("#ffe4ec")), QColor(QStringLiteral("#fb7299")))));
+    }
 
     if (m_account.face.isEmpty())
         return;
@@ -927,6 +1673,8 @@ void MainWindow::updateAvatar()
             if (serial != m_avatarSerial || pixmap.isNull())
                 return;
             m_avatarLabel->setPixmap(makeCircularPixmap(pixmap, 36));
+            if (m_sidebarAvatarButton)
+                m_sidebarAvatarButton->setIcon(QIcon(makeCircularPixmap(pixmap, 34)));
         },
         QSize(80, 80));
 }
@@ -951,9 +1699,35 @@ void MainWindow::logout()
 
     m_client->logout();
     m_account = {};
+    ++m_profileSerial;
+    ++m_profileDynSerial;
+    ++m_profileVideoSerial;
+    ++m_dynamicSerial;
+    m_profile = {};
+    m_profileLoaded = false;
+    m_profileMid.clear();
+    m_profileDynLoading = false;
+    m_profileVideoLoading = false;
+    m_profileDynOffset.clear();
+    m_profileVideoOffset.clear();
+    m_profileDynHasMore = false;
+    m_profileVideoPage = 0;
+    m_profileVideoHasMore = false;
+    m_dynamicLoading = false;
+    m_dynamicOffset.clear();
+    m_dynamicHasMore = false;
+    clearWidgets(m_dynamicLayout);
+    clearWidgets(m_profileDynamicLayout);
+    m_profileGrid->clear();
     updateAccountUi();
     statusBar()->showMessage(QStringLiteral("已退出登录"));
     refreshAccount();
+}
+
+void MainWindow::rememberRecommendScroll()
+{
+    if (m_browseMode == BrowseMode::Recommend && m_browseScroll && m_grid && m_grid->count() > 0)
+        m_recommendScroll = m_browseScroll->verticalScrollBar()->value();
 }
 
 void MainWindow::goHome()
@@ -961,18 +1735,625 @@ void MainWindow::goHome()
     if (m_stack->currentWidget() == m_videoPage)
         leaveVideoPage();
 
+    showBrowsePage();
+    selectSidebarPage(0);
+    checkCategory(kRecommendCategoryId);
+
+    // 首页已经显示着推荐流时，只切回来，不重新请求。
+    if (m_browseMode == BrowseMode::Recommend && m_grid && m_grid->count() > 0)
+        return;
+
     m_searchKeyword.clear();
     m_searchTids = 0;
     if (m_searchEdit)
         m_searchEdit->clear();
-    checkCategory(kRecommendCategoryId);
+
+    if (!m_recommendCache.isEmpty()) {
+        m_browseMode = BrowseMode::Recommend;
+        m_searchLoading = false;
+        m_popularLoading = false;
+        m_recommendLoading = false;
+        m_grid->clear();
+        m_seen.clear();
+        for (const VideoItem &video : m_recommendCache) {
+            if (!video.bvid.isEmpty())
+                m_seen.insert(video.bvid);
+        }
+        m_grid->addVideos(m_recommendCache);
+        if (m_browseScroll)
+            m_browseScroll->verticalScrollBar()->setValue(m_recommendScroll);
+        statusBar()->showMessage(QStringLiteral("已显示推荐视频"));
+        return;
+    }
+
     loadRecommend(false);
-    showBrowsePage();
 }
 
 void MainWindow::showBrowsePage()
 {
     m_stack->setCurrentWidget(m_browsePage);
+}
+
+void MainWindow::goFeatured()
+{
+    rememberRecommendScroll();
+    if (m_stack->currentWidget() == m_videoPage)
+        leaveVideoPage();
+
+    m_searchKeyword.clear();
+    m_searchTids = 0;
+    if (m_searchEdit)
+        m_searchEdit->clear();
+    checkCategory(0);
+    loadPopular(false);
+    showBrowsePage();
+    selectSidebarPage(1);
+}
+
+void MainWindow::showDynamicPage()
+{
+    if (m_stack->currentWidget() == m_videoPage)
+        leaveVideoPage();
+
+    m_stack->setCurrentWidget(m_dynamicPage);
+    selectSidebarPage(2);
+
+    if (!m_account.loggedIn) {
+        clearWidgets(m_dynamicLayout);
+        m_dynamicOffset.clear();
+        m_dynamicHasMore = false;
+        m_dynamicMoreButton->hide();
+        m_dynamicStatus->setText(QStringLiteral("登录后查看关注动态"));
+        m_dynamicStatus->show();
+        m_dynamicLoginButton->show();
+        return;
+    }
+
+    m_dynamicLoginButton->hide();
+    if (m_dynamicLayout->count() == 0 && m_dynamicOffset.isEmpty() && !m_dynamicLoading)
+        loadDynamicFeed(false);
+}
+
+void MainWindow::showProfilePage()
+{
+    if (m_stack->currentWidget() == m_videoPage)
+        leaveVideoPage();
+
+    m_stack->setCurrentWidget(m_profilePage);
+    selectSidebarPage(3);
+
+    if (!m_account.loggedIn) {
+        m_profileRootStack->setCurrentIndex(0);
+        return;
+    }
+
+    m_profileRootStack->setCurrentIndex(1);
+    if (m_profileMid != m_account.mid || !m_profileLoaded)
+        loadProfilePage(true);
+}
+
+void MainWindow::showSettingsPage()
+{
+    if (m_stack->currentWidget() == m_videoPage)
+        leaveVideoPage();
+
+    m_stack->setCurrentWidget(m_settingsPage);
+    selectSidebarPage(-1);
+}
+
+void MainWindow::selectSidebarPage(int id)
+{
+    if (!m_sidebarGroup)
+        return;
+    m_sidebarGroup->setExclusive(false);
+    for (QAbstractButton *button : m_sidebarGroup->buttons())
+        button->setChecked(false);
+    if (id >= 0) {
+        if (QAbstractButton *button = m_sidebarGroup->button(id))
+            button->setChecked(true);
+    }
+    m_sidebarGroup->setExclusive(true);
+}
+
+void MainWindow::loadDynamicFeed(bool more)
+{
+    if (!m_account.loggedIn) {
+        showDynamicPage();
+        return;
+    }
+    if (more) {
+        if (m_dynamicLoading || !m_dynamicHasMore)
+            return;
+    } else {
+        m_dynamicOffset.clear();
+        m_dynamicHasMore = false;
+        clearWidgets(m_dynamicLayout);
+        m_dynamicMoreButton->hide();
+    }
+
+    const int serial = ++m_dynamicSerial;
+    m_dynamicLoading = true;
+    statusBar()->showMessage(QStringLiteral("正在加载动态..."));
+    m_dynamicStatus->hide();
+
+    m_client->loadFollowingDynamics(
+        m_dynamicOffset, [this, serial, more](const DynamicPage &page, const QString &error) {
+            if (serial != m_dynamicSerial)
+                return;
+            m_dynamicLoading = false;
+            if (!error.isEmpty()) {
+                statusBar()->showMessage(error);
+                if (m_dynamicLayout->count() == 0) {
+                    m_dynamicStatus->setText(error);
+                    m_dynamicStatus->show();
+                }
+                return;
+            }
+            for (const DynamicItem &item : page.items) {
+                QWidget *card = buildDynamicCard(item);
+                m_dynamicLayout->addWidget(card, 0, Qt::AlignHCenter);
+            }
+            if (page.items.isEmpty() && m_dynamicLayout->count() == 0) {
+                m_dynamicStatus->setText(QStringLiteral("暂时没有动态"));
+                m_dynamicStatus->show();
+            }
+            m_dynamicOffset = page.offset;
+            m_dynamicHasMore = page.hasMore;
+            m_dynamicMoreButton->setVisible(page.hasMore);
+            statusBar()->showMessage(QStringLiteral("动态已更新"));
+        });
+}
+
+void MainWindow::addDynamicMedia(QVBoxLayout *layout, const QList<DynamicImage> &images,
+                                 const QString &bvid, const QString &title, const QString &cover,
+                                 const QString &duration, const QString &stat, QWidget *parent)
+{
+    if (!images.isEmpty()) {
+        auto *grid = new QGridLayout;
+        grid->setSpacing(6);
+        const int maxImages = qMin<int>(images.size(), 9);
+        for (int i = 0; i < maxImages; ++i) {
+            const DynamicImage &image = images.at(i);
+            auto *label = new QLabel(parent);
+            label->setObjectName(QStringLiteral("dynamicImage"));
+            label->setFixedSize(150, 150);
+            label->setAlignment(Qt::AlignCenter);
+            if (!image.url.isEmpty()) {
+                m_imageLoader->load(
+                    image.url, label,
+                    [label](const QPixmap &pixmap) {
+                        if (pixmap.isNull() || !label)
+                            return;
+                        label->setPixmap(pixmap.scaled(label->size(),
+                                                       Qt::KeepAspectRatioByExpanding,
+                                                       Qt::SmoothTransformation));
+                    },
+                    QSize(300, 300));
+            }
+            grid->addWidget(label, i / 3, i % 3);
+        }
+        layout->addLayout(grid);
+    }
+
+    if (!bvid.isEmpty()) {
+        auto *button = new QPushButton(parent);
+        button->setObjectName(QStringLiteral("dynamicVideoButton"));
+        button->setCursor(Qt::PointingHandCursor);
+        QString text = title.isEmpty() ? QStringLiteral("视频") : title;
+        if (!duration.isEmpty() || !stat.isEmpty()) {
+            QStringList meta;
+            if (!duration.isEmpty())
+                meta.append(duration);
+            if (!stat.isEmpty())
+                meta.append(stat);
+            text += QStringLiteral("\n") + meta.join(QStringLiteral("  "));
+        }
+        button->setText(text);
+        button->setIconSize(QSize(140, 80));
+        button->setMinimumHeight(88);
+        if (!cover.isEmpty()) {
+            m_imageLoader->load(
+                cover, button,
+                [button](const QPixmap &pixmap) {
+                    if (pixmap.isNull() || !button)
+                        return;
+                    const QPixmap scaled = pixmap.scaled(button->iconSize(),
+                                                         Qt::KeepAspectRatioByExpanding,
+                                                         Qt::SmoothTransformation);
+                    button->setIcon(QIcon(scaled));
+                },
+                QSize(320, 180));
+        }
+        connect(button, &QPushButton::clicked, this, [this, bvid]() { openVideo(bvid); });
+        layout->addWidget(button);
+    }
+}
+
+QWidget *MainWindow::buildDynamicCard(const DynamicItem &item)
+{
+    auto *card = new QFrame;
+    card->setObjectName(QStringLiteral("dynamicCard"));
+    card->setMaximumWidth(720);
+
+    auto *layout = new QVBoxLayout(card);
+    layout->setContentsMargins(18, 14, 18, 14);
+    layout->setSpacing(8);
+
+    auto *header = new QHBoxLayout;
+    header->setSpacing(10);
+    auto *avatar = new QLabel(card);
+    avatar->setObjectName(QStringLiteral("dynamicAvatar"));
+    avatar->setFixedSize(40, 40);
+    avatar->setAlignment(Qt::AlignCenter);
+    const QString authorName = item.authorName.isEmpty() ? QStringLiteral("用户") : item.authorName;
+    avatar->setPixmap(makeAvatarPlaceholder(40, authorName, QColor(QStringLiteral("#ffe4ec")),
+                                           QColor(QStringLiteral("#fb7299"))));
+    if (!item.authorFace.isEmpty()) {
+        m_imageLoader->load(
+            item.authorFace, avatar,
+            [avatar](const QPixmap &pixmap) {
+                if (pixmap.isNull() || !avatar)
+                    return;
+                avatar->setPixmap(makeCircularPixmap(pixmap, 40));
+            },
+            QSize(96, 96));
+    }
+    header->addWidget(avatar);
+
+    auto *authorCol = new QVBoxLayout;
+    authorCol->setSpacing(2);
+    auto *nameLabel = new QLabel(authorName, card);
+    nameLabel->setObjectName(QStringLiteral("dynamicAuthor"));
+    authorCol->addWidget(nameLabel);
+    auto *timeLabel = new QLabel(item.pubTimeText, card);
+    timeLabel->setObjectName(QStringLiteral("dynamicTime"));
+    authorCol->addWidget(timeLabel);
+    header->addLayout(authorCol);
+    header->addStretch(1);
+
+    if (item.type == QStringLiteral("DYNAMIC_TYPE_FORWARD")) {
+        auto *typeLabel = new QLabel(QStringLiteral("转发动态"), card);
+        typeLabel->setObjectName(QStringLiteral("dynamicType"));
+        header->addWidget(typeLabel);
+    }
+    layout->addLayout(header);
+
+    if (!item.text.trimmed().isEmpty()) {
+        auto *textLabel = new QLabel(item.text, card);
+        textLabel->setObjectName(QStringLiteral("dynamicText"));
+        textLabel->setWordWrap(true);
+        textLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+        textLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        textLabel->ensurePolished();
+        const int textHeight = textLabel->heightForWidth(682);
+        if (textHeight > 0)
+            textLabel->setFixedHeight(textHeight);
+        layout->addWidget(textLabel);
+    }
+
+    addDynamicMedia(layout, item.images, item.videoBvid, item.videoTitle, item.videoCover,
+                    item.videoDuration, item.videoStat, card);
+
+    if (item.hasOrig) {
+        auto *orig = new QFrame(card);
+        orig->setObjectName(QStringLiteral("dynamicOrig"));
+        auto *origLayout = new QVBoxLayout(orig);
+        origLayout->setContentsMargins(12, 10, 12, 10);
+        origLayout->setSpacing(6);
+        auto *origAuthor = new QLabel(item.origAuthorName, orig);
+        origAuthor->setObjectName(QStringLiteral("dynamicOrigAuthor"));
+        origLayout->addWidget(origAuthor);
+        if (!item.origText.trimmed().isEmpty()) {
+            auto *origText = new QLabel(item.origText, orig);
+            origText->setObjectName(QStringLiteral("dynamicText"));
+            origText->setWordWrap(true);
+            origText->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+            origText->ensurePolished();
+            const int textHeight = origText->heightForWidth(658);
+            if (textHeight > 0)
+                origText->setFixedHeight(textHeight);
+            origLayout->addWidget(origText);
+        }
+        addDynamicMedia(origLayout, item.origImages, item.origVideoBvid, item.origVideoTitle,
+                        item.origVideoCover, item.origVideoDuration, item.origVideoStat, orig);
+        layout->addWidget(orig);
+    }
+
+    auto *stats = new QLabel(
+        QStringLiteral("转发 %1   评论 %2   点赞 %3")
+            .arg(util::formatCount(item.forwardCount))
+            .arg(util::formatCount(item.commentCount))
+            .arg(util::formatCount(item.likeCount)),
+        card);
+    stats->setObjectName(QStringLiteral("dynamicStats"));
+    layout->addWidget(stats);
+    return card;
+}
+
+void MainWindow::loadProfilePage(bool force)
+{
+    if (!m_account.loggedIn || m_account.mid.isEmpty())
+        return;
+    if (!force && m_profileLoaded && m_profileMid == m_account.mid)
+        return;
+
+    const int serial = ++m_profileSerial;
+    m_profileMid = m_account.mid;
+    m_profileLoaded = false;
+    m_profile = {};
+
+    ++m_profileDynSerial;
+    ++m_profileVideoSerial;
+    m_profileDynLoading = false;
+    m_profileVideoLoading = false;
+    m_profileDynOffset.clear();
+    m_profileDynHasMore = false;
+    m_profileVideoOffset.clear();
+    m_profileVideoPage = 0;
+    m_profileVideoHasMore = false;
+    clearWidgets(m_profileDynamicLayout);
+    m_profileGrid->clear();
+    m_profileMoreButton->hide();
+    m_profileVideoMoreButton->hide();
+
+    const QString name =
+        m_account.uname.isEmpty() ? m_account.mid : m_account.uname;
+    m_profileName->setText(name);
+    m_profileLevel->setText(QStringLiteral("LV0"));
+    m_profileUid->setText(QStringLiteral("UID:%1").arg(m_account.mid));
+    m_profileVip->setVisible(false);
+    m_profileSign->setText(QStringLiteral("这个人很神秘，什么都没有写"));
+    m_profileFollowing->setText(QStringLiteral("0"));
+    m_profileFans->setText(QStringLiteral("0"));
+    m_profileLikes->setText(QStringLiteral("0"));
+    m_profileAvatar->setPixmap(makeAvatarPlaceholder(84, name,
+                                                     QColor(QStringLiteral("#ffe4ec")),
+                                                     QColor(QStringLiteral("#fb7299"))));
+    m_profileBanner->clear();
+    m_profileDynamicStatus->setText(QStringLiteral("正在加载..."));
+    m_profileDynamicStatus->show();
+    m_profileVideoStatus->hide();
+
+    statusBar()->showMessage(QStringLiteral("正在加载个人资料..."));
+    m_client->loadUserProfile(m_profileMid, [this, serial](const UserProfile &profile,
+                                                           const QString &error) {
+        if (serial != m_profileSerial)
+            return;
+        if (!error.isEmpty()) {
+            statusBar()->showMessage(error);
+            m_profileDynamicStatus->setText(error);
+            m_profileDynamicStatus->show();
+            return;
+        }
+        m_profile = profile;
+        m_profileLoaded = true;
+        updateProfileHeader();
+        loadProfileDynamics(false);
+        statusBar()->showMessage(QStringLiteral("个人主页已加载"));
+    });
+}
+
+void MainWindow::updateProfileHeader()
+{
+    if (!m_profileName)
+        return;
+    const QString name = m_profile.name.isEmpty() ? m_account.uname : m_profile.name;
+    const QString mid = m_profile.mid.isEmpty() ? m_account.mid : m_profile.mid;
+    m_profileName->setText(name);
+    m_profileLevel->setText(QStringLiteral("LV%1").arg(m_profile.level));
+    m_profileUid->setText(QStringLiteral("UID:%1").arg(mid));
+    m_profileVip->setVisible(m_profile.vip);
+    m_profileSign->setText(m_profile.sign.isEmpty()
+                               ? QStringLiteral("这个人很神秘，什么都没有写")
+                               : m_profile.sign);
+    m_profileFollowing->setText(util::formatCount(m_profile.following));
+    m_profileFans->setText(util::formatCount(m_profile.fans));
+    m_profileLikes->setText(util::formatCount(m_profile.likes));
+
+    m_profileAvatar->setPixmap(makeAvatarPlaceholder(
+        84, name, QColor(QStringLiteral("#ffe4ec")), QColor(QStringLiteral("#fb7299"))));
+    const int serial = m_profileSerial;
+    const QString face = m_profile.face.isEmpty() ? m_account.face : m_profile.face;
+    if (!face.isEmpty()) {
+        m_imageLoader->load(
+            face, m_profileAvatar,
+            [this, serial](const QPixmap &pixmap) {
+                if (serial != m_profileSerial || pixmap.isNull() || !m_profileAvatar)
+                    return;
+                m_profileAvatar->setPixmap(makeCircularPixmap(pixmap, 84));
+            },
+            QSize(168, 168));
+    }
+    if (!m_profile.banner.isEmpty()) {
+        m_imageLoader->load(
+            m_profile.banner, m_profileBanner,
+            [this, serial](const QPixmap &pixmap) {
+                if (serial != m_profileSerial || pixmap.isNull() || !m_profileBanner)
+                    return;
+                const int width = qMax(1, m_profileBanner->width());
+                const int height = qMax(1, m_profileBanner->height());
+                const QPixmap scaled = pixmap.scaled(width, height,
+                                                     Qt::KeepAspectRatioByExpanding,
+                                                     Qt::SmoothTransformation);
+                const QRect crop((scaled.width() - width) / 2, (scaled.height() - height) / 2,
+                                 width, height);
+                m_profileBanner->setPixmap(scaled.copy(crop));
+            },
+            QSize(1720, 300));
+    }
+}
+
+void MainWindow::loadProfileDynamics(bool more)
+{
+    if (m_profileMid.isEmpty())
+        return;
+    if (more) {
+        if (m_profileDynLoading || !m_profileDynHasMore)
+            return;
+    } else {
+        m_profileDynOffset.clear();
+        m_profileDynHasMore = false;
+        clearWidgets(m_profileDynamicLayout);
+        m_profileMoreButton->hide();
+    }
+
+    const int serial = ++m_profileDynSerial;
+    m_profileDynLoading = true;
+    m_profileDynamicStatus->setText(QStringLiteral("正在加载动态..."));
+    m_profileDynamicStatus->show();
+
+    m_client->loadSpaceDynamics(
+        m_profileMid, m_profileDynOffset, [this, serial, more](const DynamicPage &page,
+                                                              const QString &error) {
+            if (serial != m_profileDynSerial)
+                return;
+            m_profileDynLoading = false;
+            if (!error.isEmpty()) {
+                m_profileDynamicStatus->setText(error);
+                m_profileDynamicStatus->show();
+                statusBar()->showMessage(error);
+                return;
+            }
+            for (const DynamicItem &item : page.items) {
+                QWidget *card = buildDynamicCard(item);
+                m_profileDynamicLayout->addWidget(card, 0, Qt::AlignHCenter);
+            }
+            if (page.items.isEmpty() && m_profileDynamicLayout->count() == 0) {
+                m_profileDynamicStatus->setText(QStringLiteral("这个人很神秘，什么都没有发"));
+                m_profileDynamicStatus->show();
+            } else {
+                m_profileDynamicStatus->hide();
+            }
+            m_profileDynOffset = page.offset;
+            m_profileDynHasMore = page.hasMore;
+            m_profileMoreButton->setVisible(page.hasMore);
+        });
+}
+
+void MainWindow::loadProfileVideos(bool more)
+{
+    if (m_profileMid.isEmpty())
+        return;
+    if (more) {
+        if (m_profileVideoLoading || !m_profileVideoHasMore)
+            return;
+    } else {
+        m_profileVideoOffset.clear();
+        m_profileVideoHasMore = false;
+        m_profileGrid->clear();
+        m_profileVideoMoreButton->hide();
+    }
+
+    const int serial = ++m_profileVideoSerial;
+    m_profileVideoLoading = true;
+    m_profileVideoStatus->setText(QStringLiteral("正在加载投稿..."));
+    m_profileVideoStatus->show();
+
+    // 空间投稿接口风控较严，这里从空间动态里筛出视频卡片来展示投稿。
+    m_client->loadSpaceDynamics(
+        m_profileMid, m_profileVideoOffset,
+        [this, serial](const DynamicPage &page, const QString &error) {
+            if (serial != m_profileVideoSerial)
+                return;
+            m_profileVideoLoading = false;
+            if (!error.isEmpty()) {
+                m_profileVideoStatus->setText(error);
+                m_profileVideoStatus->show();
+                m_profileVideoMoreButton->hide();
+                statusBar()->showMessage(error);
+                return;
+            }
+            QList<VideoItem> videos;
+            for (const DynamicItem &item : page.items) {
+                if (item.videoBvid.isEmpty())
+                    continue;
+                VideoItem video;
+                video.bvid = item.videoBvid;
+                video.title = item.videoTitle;
+                video.pic = item.videoCover;
+                video.author = item.authorName;
+                video.durationText = item.videoDuration;
+                video.views = 0;
+                video.danmaku = 0;
+                video.pubdate = item.pubTs;
+                video.desc = item.videoStat;
+                videos.append(video);
+            }
+            m_profileGrid->addVideos(videos);
+            m_profileVideoOffset = page.offset;
+            m_profileVideoHasMore = page.hasMore;
+            if (m_profileGrid->count() == 0) {
+                m_profileVideoStatus->setText(QStringLiteral("暂无投稿"));
+                m_profileVideoStatus->show();
+            } else {
+                m_profileVideoStatus->hide();
+            }
+            m_profileVideoMoreButton->setVisible(page.hasMore);
+        });
+}
+
+void MainWindow::onProfileTabClicked(int id)
+{
+    if (!m_profileTabStack)
+        return;
+    m_profileTabStack->setCurrentIndex(id);
+    if (id == 0 && m_profileDynamicLayout->count() == 0 && !m_profileDynLoading) {
+        loadProfileDynamics(false);
+    } else if (id == 1 && m_profileGrid->count() == 0 && !m_profileVideoLoading) {
+        loadProfileVideos(false);
+    }
+}
+
+void MainWindow::loadPerformanceSettings()
+{
+    QSettings settings;
+    auto setCombo = [](QComboBox *combo, int value) {
+        if (!combo)
+            return;
+        const int index = combo->findData(value);
+        if (index >= 0) {
+            QSignalBlocker blocker(combo);
+            combo->setCurrentIndex(index);
+        }
+    };
+    setCombo(m_danmakuFpsCombo,
+             settings.value(QStringLiteral("performance/danmakuFps"), 0).toInt());
+    setCombo(m_danmakuDensityCombo,
+             settings.value(QStringLiteral("performance/danmakuDensity"), 8).toInt());
+    setCombo(m_danmakuMaxCombo,
+             settings.value(QStringLiteral("performance/danmakuMaxItems"), 5000).toInt());
+    const bool smooth = settings.value(QStringLiteral("performance/smoothScaling"), true).toBool();
+    setCombo(m_videoScaleCombo, smooth ? 1 : 0);
+    setCombo(m_imageCacheCombo,
+             settings.value(QStringLiteral("performance/imageCacheMB"), 256).toInt());
+    applyPerformanceSettings();
+}
+
+void MainWindow::applyPerformanceSettings()
+{
+    if (!m_danmakuFpsCombo)
+        return;
+    const int fps = m_danmakuFpsCombo->currentData().toInt();
+    const int density = m_danmakuDensityCombo->currentData().toInt();
+    const int maxItems = m_danmakuMaxCombo->currentData().toInt();
+    const bool smooth = m_videoScaleCombo->currentData().toInt() != 0;
+    const int cacheMB = m_imageCacheCombo->currentData().toInt();
+
+    if (m_videoSurface) {
+        m_videoSurface->setRefreshRateCap(fps);
+        m_videoSurface->setDanmakuDensity(density);
+        m_videoSurface->setMaxStoredDanmaku(maxItems);
+        m_videoSurface->setSmoothScaling(smooth);
+    }
+    if (m_imageLoader)
+        m_imageLoader->setDiskCacheLimit(static_cast<qint64>(cacheMB) * 1024 * 1024);
+
+    QSettings settings;
+    settings.setValue(QStringLiteral("performance/danmakuFps"), fps);
+    settings.setValue(QStringLiteral("performance/danmakuDensity"), density);
+    settings.setValue(QStringLiteral("performance/danmakuMaxItems"), maxItems);
+    settings.setValue(QStringLiteral("performance/smoothScaling"), smooth);
+    settings.setValue(QStringLiteral("performance/imageCacheMB"), cacheMB);
 }
 
 void MainWindow::showVideoPage()
@@ -999,7 +2380,12 @@ void MainWindow::leaveVideoPage()
     m_selectedBvid.clear();
     clearPlayback();
     clearCommentsUi();
-    showBrowsePage();
+    QWidget *target = m_returnPage ? m_returnPage : m_browsePage;
+    m_returnPage = nullptr;
+    if (target == m_browsePage)
+        showBrowsePage();
+    else
+        m_stack->setCurrentWidget(target);
 }
 
 void MainWindow::backToBrowse()
@@ -1014,6 +2400,9 @@ void MainWindow::openVideo(const QString &bvid)
 {
     if (bvid.isEmpty())
         return;
+
+    if (m_stack->currentWidget() != m_videoPage)
+        m_returnPage = m_stack->currentWidget();
 
     const int serial = ++m_detailSerial;
     m_selectedBvid = bvid;
@@ -1088,6 +2477,7 @@ void MainWindow::openVideo(const QString &bvid)
 
 void MainWindow::startSearch()
 {
+    rememberRecommendScroll();
     const QString keyword = m_searchEdit->text().trimmed();
     if (keyword.isEmpty()) {
         statusBar()->showMessage(QStringLiteral("请输入搜索关键词"));
@@ -1106,6 +2496,7 @@ void MainWindow::startSearch()
 
 void MainWindow::onCategoryClicked(int id)
 {
+    rememberRecommendScroll();
     if (m_stack->currentWidget() == m_videoPage)
         leaveVideoPage();
 
@@ -1115,6 +2506,7 @@ void MainWindow::onCategoryClicked(int id)
         m_searchEdit->clear();
         loadRecommend(false);
         showBrowsePage();
+        selectSidebarPage(0);
         return;
     }
 
@@ -1136,6 +2528,7 @@ void MainWindow::onCategoryClicked(int id)
     m_searchEdit->setText(m_searchKeyword);
     loadSearchPage(1, true);
     showBrowsePage();
+    selectSidebarPage(1);
 }
 
 void MainWindow::clearCategorySelection()
@@ -1174,6 +2567,8 @@ void MainWindow::loadRecommend(bool more)
         m_recommendIndex = 0;
         m_recommendHasMore = false;
         m_seen.clear();
+        m_recommendCache.clear();
+        m_recommendScroll = 0;
         m_searchKeyword.clear();
         m_searchTids = 0;
         if (m_searchEdit)
@@ -1211,6 +2606,7 @@ void MainWindow::loadRecommend(bool more)
                 fresh.append(video);
             }
             m_grid->addVideos(fresh);
+            m_recommendCache.append(fresh);
             m_recommendIndex = index;
             // 服务端按 fresh_idx 分页，即使这一页全是重复条目也继续往下取。
             m_recommendHasMore = !videos.isEmpty();
@@ -1892,7 +3288,8 @@ void MainWindow::onPositionChanged(qint64 position)
 
 void MainWindow::onPlaybackStateChanged(QMediaPlayer::PlaybackState state)
 {
-    Q_UNUSED(state);
+    if (m_videoSurface)
+        m_videoSurface->setPlaying(state == QMediaPlayer::PlayingState);
     updateTransportUi();
 }
 
@@ -2340,7 +3737,7 @@ void MainWindow::loadDanmakuForCurrentVideo()
 
     if (m_videoSurface) {
         m_videoSurface->clearDanmaku();
-        m_videoSurface->setDanmakuVisible(!m_danmakuCheck || m_danmakuCheck->isChecked());
+        m_videoSurface->setDanmakuVisible(!m_danmakuToggle || m_danmakuToggle->isChecked());
     }
 
     const int serial = ++m_danmakuSerial;
@@ -2648,6 +4045,56 @@ void MainWindow::handleCommentReply(const CommentItem &item, const QString &root
                 refreshComments();
             else
                 QMessageBox::warning(this, QStringLiteral("回复失败"), message);
+        });
+}
+
+void MainWindow::sendDanmaku()
+{
+    if (!m_detailLoaded || m_detail.pages.isEmpty() || !m_danmakuInput)
+        return;
+
+    const QString text = m_danmakuInput->text().trimmed();
+    if (text.isEmpty()) {
+        statusBar()->showMessage(QStringLiteral("弹幕内容不能为空"));
+        return;
+    }
+    if (text.size() > 100) {
+        statusBar()->showMessage(QStringLiteral("弹幕最多 100 个字符"));
+        return;
+    }
+    if (!ensureLoggedIn())
+        return;
+
+    const int pageIndex = qBound(0, m_pageCombo->currentIndex(), m_detail.pages.size() - 1);
+    const QString cid = m_detail.pages.at(pageIndex).cid;
+    if (cid.isEmpty()) {
+        statusBar()->showMessage(QStringLiteral("当前分P没有可用的 CID"));
+        return;
+    }
+
+    const int progressMs = m_player ? static_cast<int>(qMax<qint64>(0, m_player->position())) : 0;
+    m_danmakuSendButton->setEnabled(false);
+    m_client->sendDanmaku(
+        m_detail.video.aid, cid, m_selectedBvid, text, progressMs, 1,
+        [this, text, progressMs](bool ok, const QString &message) {
+            if (m_danmakuSendButton)
+                m_danmakuSendButton->setEnabled(true);
+            if (!ok) {
+                statusBar()->showMessage(message);
+                return;
+            }
+            if (m_videoSurface) {
+                DanmakuItem item;
+                item.time = static_cast<double>(progressMs) / 1000.0;
+                item.mode = 1;
+                item.fontSize = 25;
+                item.color = 0xffffff;
+                item.text = text;
+                m_videoSurface->addDanmaku(item);
+            }
+            if (m_danmakuInput)
+                m_danmakuInput->clear();
+            statusBar()->showMessage(message.isEmpty() ? QStringLiteral("弹幕已发送") : message);
         });
 }
 
